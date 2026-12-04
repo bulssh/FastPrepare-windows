@@ -91,7 +91,9 @@ function Invoke-UninstallCommand {
         msiexec est toujours pris dans System32 ; une commande non analysable n'est pas lancée
         (erreur : à faire à la main ; audit SEC-001, DEC36). -Interactive : l'assistant de
         l'application est affiché et attendu.
-        Renvoie { RebootRequired }.
+        Programme de désinstallation absent : rien n'est lancé, MissingPath le donne (entrée
+        orpheline, ou déjà retirée par une action précédente : à l'appelant de trancher).
+        Renvoie { RebootRequired, ExitCode, MissingPath }.
     #>
     [CmdletBinding()]
     param(
@@ -111,10 +113,24 @@ function Invoke-UninstallCommand {
     $successCodes = @(0)
     if ([System.IO.Path]::GetFileName($filePath) -match '^(?i)msiexec(\.exe)?$') {
         $filePath = Get-SystemExecutablePath -Name 'msiexec.exe'
+        # 1605 : produit non inscrit pour ce compte ; l'appelant regarde si l'entrée est encore là.
         $successCodes = @(0, 1605)
+    } elseif ([System.IO.Path]::IsPathRooted($filePath) -and -not (Test-Path -LiteralPath $filePath -PathType Leaf)) {
+        return [pscustomobject]@{ RebootRequired = $false; ExitCode = $null; MissingPath = $filePath }
     }
     $result = Invoke-ExternalProcess -FilePath $filePath -ArgumentList $parsed.Arguments -SuccessExitCode $successCodes -Interactive:$Interactive -TimeoutMinutes $timeout -Log $Log
-    return [pscustomobject]@{ RebootRequired = $result.RebootRequired }
+    return [pscustomobject]@{ RebootRequired = $result.RebootRequired; ExitCode = $result.ExitCode; MissingPath = $null }
+}
+
+function Test-UninstallEntryPresent {
+    <# Vrai si le logiciel figure encore dans les entrées de désinstallation (nom exact, version si donnée). #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)][string]$DisplayName,
+        [AllowEmptyString()][string]$DisplayVersion
+    )
+    return (@(Get-UninstallEntry | Where-Object { $_.DisplayName -eq $DisplayName -and (-not $DisplayVersion -or [string]$_.DisplayVersion -eq $DisplayVersion) }).Count -gt 0)
 }
 
 function Wait-UninstallEntryRemoval {

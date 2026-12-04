@@ -182,7 +182,11 @@ Describe 'OneDrive' {
 }
 
 Describe 'Désinstallation de logiciels' {
-    BeforeEach { Mock @m Invoke-ExternalProcess { [pscustomobject]@{ ExitCode = 0; RebootRequired = $false } } }
+    BeforeEach {
+        Mock @m Invoke-ExternalProcess { [pscustomobject]@{ ExitCode = 0; RebootRequired = $false } }
+        # Jamais le disque du poste qui exécute les tests : les programmes de désinstallation « existent ».
+        Mock @m Test-Path { $true } -ParameterFilter { $LiteralPath -like 'C:\*' }
+    }
 
     It 'MSI : msiexec de System32, produit déjà absent (1605) accepté' {
         [void](Invoke-UninstallCommand -Command 'msiexec.exe /x {11111111-2222-3333-4444-555555555555} /qn /norestart')
@@ -195,6 +199,16 @@ Describe 'Désinstallation de logiciels' {
     It 'assistant : fenêtre affichée' {
         [void](Invoke-UninstallCommand -Command 'C:\F\setup.exe /remove' -Interactive)
         Should -Invoke @m Invoke-ExternalProcess -Times 1 -ParameterFilter { $Interactive }
+    }
+    It 'programme de désinstallation absent : rien n''est lancé, chemin rendu (entrée orpheline ou déjà retirée)' {
+        Mock @m Test-Path { $false } -ParameterFilter { $LiteralPath -like 'C:\*' }
+        $result = Invoke-UninstallCommand -Command '"C:\Program Files (x86)\agent-exemple\uninstall.exe" /S'
+        $result.MissingPath | Should -Be 'C:\Program Files (x86)\agent-exemple\uninstall.exe'
+        Should -Invoke @m Invoke-ExternalProcess -Times 0
+    }
+    It 'msiexec 1605 : code rendu à l''appelant' {
+        Mock @m Invoke-ExternalProcess { [pscustomobject]@{ ExitCode = 1605; RebootRequired = $false } }
+        (Invoke-UninstallCommand -Command 'msiexec.exe /x {11111111-2222-3333-4444-555555555555} /qn').ExitCode | Should -Be 1605
     }
     It 'commande non analysable : rien n''est lancé, à faire à la main (audit SEC-001)' {
         Mock @m Split-CommandLine { throw 'guillemets non fermés' }

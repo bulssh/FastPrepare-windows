@@ -36,6 +36,7 @@
         'Get-UninstallProbeTarget',
         'Resolve-UninstallStrategy',
         'Get-UninstallOrder',
+        'Get-SoftwareManagedBy',
         'Get-ProtectedAccountReason',
         'Test-ProtectedAccount',
         'Split-LocalAccount',

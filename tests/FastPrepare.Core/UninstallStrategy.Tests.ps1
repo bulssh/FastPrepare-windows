@@ -72,3 +72,20 @@ Describe 'Get-UninstallOrder (ordre d''exécution n° 5)' {
         @(Get-UninstallOrder -Software @()).Count | Should -Be 0
     }
 }
+
+Describe 'Get-SoftwareManagedBy (une seule action par logiciel)' {
+    It 'reconnaît ce que retire la tuile Applications Microsoft' -ForEach @(
+        @{ Name = 'Microsoft 365 Apps for business - en-us'; Command = '"C:\Program Files\Common Files\Microsoft Shared\ClickToRun\OfficeClickToRun.exe" scenario=install productstoremove=O365BusinessRetail.16_en-us_x-none'; Expected = 'Office Click-to-Run' }
+        @{ Name = 'Microsoft Office Professionnel Plus 2016'; Command = 'msiexec.exe /x {90160000-0011-0000-0000-0000000FF1CE} /qn /norestart'; Expected = 'Office MSI' }
+        @{ Name = 'Microsoft Teams'; Command = '"C:\Users\t\AppData\Local\Microsoft\Teams\Update.exe" --uninstall -s'; Expected = 'Teams' }
+        @{ Name = 'Teams Machine-Wide Installer'; Command = 'msiexec.exe /x {731F6BAA-0000-0000-0000-7C3AAAAA760B} /qn'; Expected = 'Teams' }
+        @{ Name = 'Microsoft OneDrive'; Command = '"C:\Program Files\Microsoft OneDrive\25.0\OneDriveSetup.exe" /uninstall /allusers'; Expected = 'OneDrive' }
+    ) {
+        Get-SoftwareManagedBy -Name $Name -Command $Command | Should -Be $Expected
+    }
+    It 'autres logiciels : $null (dont le complément Teams pour Office, que la tuile ne retire pas)' {
+        Get-SoftwareManagedBy -Name 'Microsoft Teams Meeting Add-in for Microsoft Office' -Command 'msiexec.exe /x {A7AB73A3-0000-0000-0000-6AEFFBDE4C91} /qn' | Should -BeNullOrEmpty
+        Get-SoftwareManagedBy -Name '7-Zip' -Command '"C:\Program Files\7-Zip\Uninstall.exe" /S' | Should -BeNullOrEmpty
+        Get-SoftwareManagedBy -Name '' -Command $null | Should -BeNullOrEmpty
+    }
+}

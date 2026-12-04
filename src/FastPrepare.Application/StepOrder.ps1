@@ -18,7 +18,7 @@ function Get-StepOrder {
         'remove-local-accounts'     # 2.  Sessions locales et profils (section 4)
         'remove-microsoft-apps'     # 3.  Office, Outlook, OneNote, Teams (section 3)
         'remove-onedrive'           # 4.  OneDrive, puis son dossier (section 3)
-        'uninstall-software'        # 5.  Logiciels : silencieux d'abord, assistants en dernier (section 2)
+        'uninstall-software'        # 5.  Logiciels silencieux (section 2) ; assistants en tête de l'exécution (DEC39)
         'install-vendor-utility'    # 6.  Dépendances (.NET) puis utilitaire constructeur (section 5)
         'install-office'            # 7.  Office via ODT (section 6)
         'install-software'          # 8.  Logiciels du catalogue, dont Adobe Acrobat Reader (section 8)

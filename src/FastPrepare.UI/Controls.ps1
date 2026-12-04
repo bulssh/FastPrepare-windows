@@ -99,7 +99,16 @@ function New-SoftwareRow {
     $mark = [System.Windows.Controls.TextBlock]::new()
     $mark.FontWeight = [System.Windows.FontWeights]::SemiBold
     $mark.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
-    if ($Software.Silent) {
+    $managedBy = if ($Software.PSObject.Properties['ManagedBy']) { [string]$Software.ManagedBy } else { '' }
+    if ($managedBy) {
+        # Une seule action par logiciel : retiré par la tuile « Applications Microsoft ».
+        $check.IsEnabled = $false
+        $check.ToolTip = 'Retiré par la case « {0} » de la tuile Applications Microsoft' -f $managedBy
+        $mark.Text = '→ ' + $managedBy
+        $mark.FontWeight = [System.Windows.FontWeights]::Normal
+        $mark.TextTrimming = [System.Windows.TextTrimming]::CharacterEllipsis
+        $mark.Foreground = Get-ThemeResource -Key 'TextSecondaryBrush'
+    } elseif ($Software.Silent) {
         $mark.Text = '✓ Oui'
         $mark.Foreground = Get-ThemeResource -Key 'SuccessBrush'
     } else {

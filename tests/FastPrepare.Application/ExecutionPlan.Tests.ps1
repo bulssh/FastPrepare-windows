@@ -29,12 +29,15 @@ Describe 'New-ExecutionPlan' {
         $plan.StepCount | Should -Be 18
     }
 
-    It 'actions dans l''ordre du cahier, quel que soit l''ordre des sections, numérotées 1..N' {
+    It 'assistants en tête (DEC39), puis le reste dans l''ordre du cahier, numérotés 1..N' {
         $plan = New-ExecutionPlan -Selection (New-FullSelection) -Snapshot (New-TestSnapshot) -Context $context
-        $numbers = @($plan.Actions | ForEach-Object StepNumber)
+        $plan.Actions[0].Interactive | Should -BeTrue
+        $plan.Actions[0].StepId | Should -Be 'uninstall-software'
+        $rest = @($plan.Actions | Select-Object -Skip 1)
+        $numbers = @($rest | ForEach-Object StepNumber)
         ($numbers -join ',') | Should -Be (($numbers | Sort-Object) -join ',')
         @($plan.Actions | ForEach-Object Index) | Should -Be (1..@($plan.Actions).Count)
-        $plan.Actions[0].StepId | Should -Be 'remove-local-accounts'
+        $rest[0].StepId | Should -Be 'remove-local-accounts'
         $plan.Actions[-1].StepId | Should -Be 'run-windows-update'
     }
 
@@ -56,12 +59,24 @@ Describe 'New-ExecutionPlan' {
         $byStep.ContainsKey('export-inventory') | Should -BeFalse  # exporté au démarrage
     }
 
-    It 'désinstallations : silencieuses d''abord, assistants en dernier et marqués interactifs' {
+    It 'désinstallations : assistant marqué interactif et placé avant toute autre action, silencieuse à l''étape 5' {
         $plan = New-ExecutionPlan -Selection (New-FullSelection) -Snapshot (New-TestSnapshot) -Context $context
         $uninstall = @($plan.Actions | Where-Object StepId -EQ 'uninstall-software')
-        $uninstall[0].Parameters.Name | Should -Be 'Alpha muet'
-        $uninstall[0].Interactive | Should -BeFalse
-        $uninstall[1].Interactive | Should -BeTrue
+        $uninstall[0].Parameters.Name | Should -Be 'Zeta assistant'
+        $uninstall[0].Interactive | Should -BeTrue
+        $uninstall[0].Index | Should -Be 1
+        $uninstall[1].Parameters.Name | Should -Be 'Alpha muet'
+        $uninstall[1].Interactive | Should -BeFalse
+        $uninstall[1].StepNumber | Should -Be 5
+    }
+
+    It 'exécution simulée : le journal dit quand le technicien peut laisser le poste (DEC39)' {
+        $plan = New-ExecutionPlan -Selection (New-FullSelection) -Snapshot (New-TestSnapshot) -Context $context
+        [void](Invoke-ExecutionPlan -Plan $plan -Context $context)
+        $lines = @((Receive-RunLogEntry -Log $context.Log).Line)
+        $leave = [array]::FindIndex([string[]]$lines, [Predicate[string]] { param($l) $l -match 'vous pouvez laisser le poste' })
+        $leave | Should -BeGreaterThan 0
+        $lines[$leave - 1] | Should -Match 'Zeta assistant'
     }
 
     It 'Office : suppression Click-to-Run, XML en détail, puis installation 365 sans Teams qui retire aussi les MSI' {

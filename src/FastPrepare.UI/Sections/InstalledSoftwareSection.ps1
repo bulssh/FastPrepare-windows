@@ -10,7 +10,7 @@ Register-UiSection -Id 'installed-software' -Number 2 -Page 'nettoyage' -Column 
             Invoke-UiAction -Name 'tout cocher' -Action {
                 $section = Get-UiSection -Id 'installed-software'
                 $state = [bool]$section.Controls.ChkAllApps.IsChecked
-                foreach ($check in $section.State.Checks) { $check.IsChecked = $state }
+                foreach ($check in $section.State.Checks) { if ($check.IsEnabled) { $check.IsChecked = $state } }
             }
         })
 } -OnSnapshot {
@@ -26,5 +26,5 @@ Register-UiSection -Id 'installed-software' -Number 2 -Page 'nettoyage' -Column 
     else { $Section.Controls.TxtAppsLoading.Visibility = 'Collapsed' }
 } -GetSelection {
     param($Section, $Selection)
-    $Selection.Software.Items = @($Section.State.Checks | Where-Object { $_.IsChecked } | ForEach-Object { $_.Tag })
+    $Selection.Software.Items = @($Section.State.Checks | Where-Object { $_.IsChecked -and $_.IsEnabled } | ForEach-Object { $_.Tag })
 }

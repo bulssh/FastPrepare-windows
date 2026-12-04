@@ -85,8 +85,34 @@ function Resolve-UninstallStrategy {
     return [pscustomobject]@{ Silent = $false; Method = 'Assistant'; Command = $uninstall }
 }
 
+function Get-SoftwareManagedBy {
+    <#
+        Case de la tuile « Applications Microsoft » qui retire déjà ce logiciel, ou $null.
+        Une seule action par logiciel : ces entrées restent visibles dans la liste des logiciels
+        (identique à « Programmes et fonctionnalités ») mais ne s'y cochent pas, sinon elles
+        échouent après le retrait fait par leur propre étape (journal réel du 02/12 : Office par
+        langue, Teams classique, OneDrive).
+        Renvoie 'Office Click-to-Run', 'Office MSI', 'Teams', 'OneDrive' ou $null.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [AllowEmptyString()][AllowNull()][string]$Name,
+        [AllowEmptyString()][AllowNull()][string]$Command
+    )
+    $text = [string]$Command
+    if ($text -match '(?i)\\OfficeClickToRun\.exe\b') { return 'Office Click-to-Run' }
+    if ($text -match '(?i)\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-0000000FF1CE\}') { return 'Office MSI' }
+    if ($text -match '(?i)\\Microsoft\\Teams\\Update\.exe\b' -or [string]$Name -eq 'Teams Machine-Wide Installer') { return 'Teams' }
+    if ($text -match '(?i)\\OneDriveSetup\.exe\b') { return 'OneDrive' }
+    return $null
+}
+
 function Get-UninstallOrder {
-    <# Silencieux d'abord, assistants en dernier, ordre alphabétique dans chaque groupe (ordre d'exécution n° 5). #>
+    <#
+        Silencieux d'abord, assistants ensuite, ordre alphabétique dans chaque groupe (ordre
+        d'exécution n° 5). Le plan place ensuite les assistants en tête de toute l'exécution (DEC39).
+    #>
     [CmdletBinding()]
     param([AllowEmptyCollection()][object[]]$Software)
 

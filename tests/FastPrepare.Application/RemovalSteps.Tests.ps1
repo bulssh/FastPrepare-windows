@@ -28,7 +28,9 @@ Describe 'Mode réel — désinstallations' {
         Mock @m Remove-DefaultProfileOneDriveRun { [pscustomobject]@{ Changed = $true } }
         Mock @m Get-OneDriveClientState { [pscustomobject]@{ Present = $false; Reasons = @() } }
         Mock @m Start-Sleep { }
-        Mock @m Invoke-UninstallCommand { [pscustomobject]@{ RebootRequired = $false } }
+        Mock @m Invoke-UninstallCommand { [pscustomobject]@{ RebootRequired = $false; ExitCode = 0; MissingPath = $null } }
+        # Jamais le registre du poste de test : le logiciel est présent avant sa désinstallation.
+        Mock @m Test-UninstallEntryPresent { $true }
         Mock @m Wait-UninstallEntryRemoval { $true }
         $context = New-TestContext -Folder $TestDrive -Mode Real
     }
@@ -185,6 +187,56 @@ Describe 'Mode réel — désinstallations' {
         $results = Invoke-ExecutionPlan -Plan $plan -Context $context
         @($results | Where-Object Outcome -NE 'Succeeded') | Should -BeNullOrEmpty
         Should -Invoke @m Uninstall-MsiProduct -Times 0
+    }
+
+    It 'déjà retiré par une action précédente : rien n''est lancé, action réussie (journal réel du 02/12)' {
+        Mock @m Test-UninstallEntryPresent { $false }
+        $selection = New-Selection
+        $selection.Software.Items = @([pscustomobject]@{ Name = 'Service de maintenance d''exemple'; Version = '1'; Silent = $true; Method = 'NSIS'; Command = '"C:\Program Files (x86)\Exemple\uninstall.exe" /S' })
+        $results = @(Invoke-ExecutionPlan -Plan (New-ExecutionPlan -Selection $selection -Snapshot (New-TestSnapshot) -Context $context) -Context $context)
+        $results[0].Outcome | Should -Be 'Succeeded'
+        Should -Invoke @m Invoke-UninstallCommand -Times 0
+        ([System.IO.File]::ReadAllText($context.Log.FilePath)) | Should -Match 'déjà désinstallé par une action précédente'
+    }
+
+    It 'entrée orpheline (programme de désinstallation absent) : à vérifier, sans attente' {
+        Mock @m Invoke-UninstallCommand { [pscustomobject]@{ RebootRequired = $false; ExitCode = $null; MissingPath = 'C:\Program Files (x86)\agent-exemple\uninstall.exe' } }
+        $selection = New-Selection
+        $selection.Software.Items = @([pscustomobject]@{ Name = 'Agent RMM d''exemple'; Version = '5'; Silent = $false; Method = 'Assistant'; Command = '"C:\Program Files (x86)\agent-exemple\uninstall.exe"' })
+        $results = @(Invoke-ExecutionPlan -Plan (New-ExecutionPlan -Selection $selection -Snapshot (New-TestSnapshot) -Context $context) -Context $context)
+        $results[0].Outcome | Should -Be 'Review'
+        $results[0].Error | Should -Match 'entrée orpheline.*agent-exemple'
+        Should -Invoke @m Wait-UninstallEntryRemoval -Times 0
+        $text = [System.IO.File]::ReadAllText($context.Log.FilePath)
+        $text | Should -Match 'Rapport final — 0 action\(s\) réussie\(s\), 0 en échec, 1 à vérifier'
+        $text | Should -Match 'À vérifier : .*entrée orpheline'
+    }
+
+    It 'msiexec 1605 : entrée encore là = à vérifier ; entrée disparue = réussi ; jamais d''attente' {
+        Mock @m Invoke-UninstallCommand { [pscustomobject]@{ RebootRequired = $false; ExitCode = 1605; MissingPath = $null } }
+        $selection = New-Selection
+        $selection.Software.Items = @([pscustomobject]@{ Name = 'Complément d''exemple'; Version = '1'; Silent = $true; Method = 'MSI'; Command = 'msiexec.exe /x {11111111-2222-3333-4444-555555555555} /qn /norestart' })
+        $results = @(Invoke-ExecutionPlan -Plan (New-ExecutionPlan -Selection $selection -Snapshot (New-TestSnapshot) -Context $context) -Context $context)
+        $results[0].Outcome | Should -Be 'Review'
+        $results[0].Error | Should -Match 'non inscrit pour ce compte \(msiexec 1605\)'
+        $script:presence = 0
+        Mock @m Test-UninstallEntryPresent { $script:presence++; $script:presence -eq 1 }
+        $results = @(Invoke-ExecutionPlan -Plan (New-ExecutionPlan -Selection $selection -Snapshot (New-TestSnapshot) -Context $context) -Context $context)
+        $results[0].Outcome | Should -Be 'Succeeded'
+        Should -Invoke @m Wait-UninstallEntryRemoval -Times 0
+    }
+
+    It 'une seule action par logiciel : Office, Teams, OneDrive de la liste ne sont jamais désinstallés ici' {
+        $selection = New-Selection
+        $selection.Software.Items = @(
+            [pscustomobject]@{ Name = 'Microsoft 365 Apps for business - fr-fr'; Version = '16'; Silent = $false; Method = 'Assistant'; Command = '"C:\Program Files\Common Files\Microsoft Shared\ClickToRun\OfficeClickToRun.exe" scenario=install productstoremove=O365BusinessRetail.16_fr-fr_x-none' }
+            [pscustomobject]@{ Name = 'Microsoft Teams'; Version = '1'; Silent = $false; Method = 'Assistant'; Command = '"C:\Users\t\AppData\Local\Microsoft\Teams\Update.exe" --uninstall -s' }
+            [pscustomobject]@{ Name = 'Microsoft OneDrive'; Version = '25'; Silent = $false; Method = 'Assistant'; Command = '"C:\Program Files\Microsoft OneDrive\25.0\OneDriveSetup.exe" /uninstall /allusers' }
+        )
+        $plan = New-ExecutionPlan -Selection $selection -Snapshot (New-TestSnapshot) -Context $context
+        @($plan.Actions).Count | Should -Be 0
+        @($plan.Warnings).Count | Should -Be 3
+        ($plan.Warnings -join "`n") | Should -Match 'Office Click-to-Run'
     }
 
     It 'logiciel sans commande de désinstallation : avertissement, pas d''action' {

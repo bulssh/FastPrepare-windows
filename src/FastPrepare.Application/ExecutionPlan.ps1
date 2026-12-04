@@ -43,6 +43,14 @@ function New-ExecutionPlan {
         }
     }
 
+    # DEC39 : les désinstallations avec assistant (à suivre à l'écran) passent en tête de toute
+    # l'exécution ; le technicien peut ensuite laisser le poste. Leur rang reste celui de l'étape 5.
+    $wizards = @($actions | Where-Object { $_.Interactive -and $_.StepId -eq 'uninstall-software' })
+    if ($wizards.Count -gt 0) {
+        $others = @($actions | Where-Object { -not ($_.Interactive -and $_.StepId -eq 'uninstall-software') })
+        $actions = New-Object System.Collections.Generic.List[object]
+        foreach ($action in @($wizards + $others)) { $actions.Add($action) }
+    }
     for ($i = 0; $i -lt $actions.Count; $i++) { $actions[$i].Index = $i + 1 }
 
     $inventoryPath = $null

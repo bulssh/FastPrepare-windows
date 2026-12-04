@@ -23,7 +23,7 @@ Poste : ____________________ · Date : __________ · Version (`VERSION.txt`) : _
 
 ### Sections 1 à 10
 - [ ] 1 : champ grisé si décoché ; `123`, `PC_1`, 16 caractères → motif en rouge sous le champ, Lancer grisé ; `PC-01` → Lancer actif.
-- [ ] 2 : même liste que le Panneau de configuration ; colonne « Silencieux » ; « Tout cocher » coche/décoche tout.
+- [ ] 2 : même liste que le Panneau de configuration ; colonne « Silencieux » ; « Tout cocher » coche/décoche tout, sauf les entrées grisées « → Office Click-to-Run / Office MSI / Teams / OneDrive » (retirées par la tuile Applications Microsoft, DEC39).
 - [ ] 3 : « Dossier OneDrive » grisé quand OneDrive est décoché ; nombre de fichiers affiché.
 - [ ] 4 : comptes supprimables listés ; exclus d'office : Administrateur, Invité, DefaultAccount, WDAGUtilityAccount, compte connecté.
 - [ ] 5 : quatre cards (logos si présents dans `logos\`) ; la marque du poste est présélectionnée ; une seule card à la fois ; re-clic = désélection ; ligne `[SIMU] Utilitaire sélectionné` au clic.
@@ -34,7 +34,7 @@ Poste : ____________________ · Date : __________ · Version (`VERSION.txt`) : _
 - [ ] 10 : N/S et MAC affichés ; « Copier » remplit le presse-papiers ; fichier `Inventaire_<N/S>_<horodatage>.txt` présent.
 
 ### Lancer (simulation)
-- [ ] Les actions cochées apparaissent dans l'ordre du cahier (1 → 14), silencieuses avant assistants.
+- [ ] Les désinstallations avec assistant apparaissent en tête (DEC39), puis les autres actions dans l'ordre du cahier.
 - [ ] XML ODT affiché pour l'édition choisie ; ID `O365BusinessEEANoTeamsRetail` si « Sans Teams ».
 - [ ] Rappel final des actions manuelles = liste du mémo.
 - [ ] Aucune modification du poste (nom, logiciels, comptes, IPv6, alimentation inchangés).
@@ -57,7 +57,7 @@ Poste : ____________________ · Date : __________ · Version (`VERSION.txt`) : _
 - [ ] Lancer : chaque action cochée apparaît avec le préfixe `[ETAPE nn/13 · section s]`, dans l'ordre du cahier (2 → 13), quel que soit l'ordre de saisie.
 - [ ] Office Click-to-Run + MSI cochés : une seule ligne ODT de suppression, suivie du XML (`Remove All`, `RemoveMSI`).
 - [ ] « Outlook classique » seul (Office décoché) : avertissement `[ATTN]`, aucune action.
-- [ ] Désinstallations : silencieuses d'abord, assistants en dernier, en `[ATTN]`.
+- [ ] Désinstallations : assistants en tête en `[ATTN]`, puis « vous pouvez laisser le poste », puis les silencieuses à l'étape 5.
 - [ ] Carte réseau dont IPv6 est déjà désactivé cochée : aucune action pour elle.
 - [ ] Pendant l'exécution : colonnes grisées, « Exécution en cours… » ; à la fin, formulaire de nouveau utilisable.
 - [ ] Rapport final : nombre d'actions, emplacement de l'inventaire et du journal, rappels manuels.
@@ -93,7 +93,7 @@ Poste : ____________________ · Date : __________ · Version (`VERSION.txt`) : _
 - [ ] Teams classique : Machine-Wide Installer désinstallé, dossier `%LocalAppData%\Microsoft\Teams` du compte connecté supprimé.
 - [ ] OneDrive : désinstallé ; un nouveau profil ne le réinstalle pas (clé `Run` du profil Default retirée).
 - [ ] Dossier OneDrive : supprimé seulement si sa case est cochée ; jamais le profil entier.
-- [ ] Logiciels : silencieux d'abord (MSI, Inno, NSIS : plus listés à la fin), assistant ensuite (l'outil attend sa fermeture) ; assistant **annulé** : action en échec « toujours présent ».
+- [ ] Logiciels : assistant d'abord (l'outil attend sa fermeture), puis silencieux (MSI, Inno, NSIS : plus listés à la fin) ; assistant **annulé** : action en échec « toujours présent » ; logiciel déjà retiré : « déjà désinstallé par une action précédente » ; programme de désinstallation absent ou msiexec 1605 avec l'entrée restante : « à vérifier » au rapport final (DEC39).
 - [ ] Relancer l'outil sur le même poste : tout est « déjà absent », aucune erreur.
 
 ## Itération 5 — utilitaire constructeur (poste de test de chaque marque)
