@@ -301,3 +301,34 @@ Describe 'Get-OfficeMsiProduct (registre simulé)' {
         (Get-InstalledOfficeKind).MsiProducts[0].DisplayName | Should -Be 'Microsoft Office Professionnel Plus 2016'
     }
 }
+
+Describe 'Get-UninstallEntry : mêmes entrées que « Programmes et fonctionnalités » (C1)' {
+    It 'filtres de Windows, quatre clés lues, doublons gardés seulement s''ils changent de portée' {
+        Mock @m Get-ItemProperty {
+            $machine = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\x'
+            $user = 'Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\x'
+            @(
+                [pscustomobject]@{ PSPath = $machine; DisplayName = 'Visible'; DisplayVersion = '1'; UninstallString = 'C:\a\u.exe' }
+                [pscustomobject]@{ PSPath = $machine; DisplayName = 'Composant système'; UninstallString = 'C:\b\u.exe'; SystemComponent = 1 }
+                [pscustomobject]@{ PSPath = $machine; DisplayName = 'Mise à jour'; UninstallString = 'C:\c\u.exe'; ReleaseType = 'Security Update' }
+                [pscustomobject]@{ PSPath = $machine; DisplayName = 'Sous-composant'; UninstallString = 'C:\d\u.exe'; ParentKeyName = 'Parent' }
+                [pscustomobject]@{ PSPath = $machine; DisplayName = 'Sans commande'; DisplayVersion = '1' }
+                [pscustomobject]@{ PSPath = $machine; DisplayName = 'Produit MSI'; DisplayVersion = '2'; WindowsInstaller = 1 }
+                [pscustomobject]@{ PSPath = $machine; DisplayName = 'Visible'; DisplayVersion = '1'; UninstallString = 'C:\a\u.exe' }
+                [pscustomobject]@{ PSPath = $user; DisplayName = 'Visible'; DisplayVersion = '1'; UninstallString = 'C:\Users\t\a\u.exe' }
+                [pscustomobject]@{ PSPath = $machine; DisplayName = ''; UninstallString = 'C:\e\u.exe' }
+            )
+        }
+        $names = @(Get-UninstallEntry | ForEach-Object { $_.DisplayName })
+        $names | Should -Be @('Visible', 'Produit MSI', 'Visible')
+        Should -Invoke @m Get-ItemProperty -Times 1 -ParameterFilter { @($Path) -contains 'HKCU:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' }
+    }
+    It 'nom localisé (DisplayName_Localized) résolu comme le fait Windows' {
+        Mock @m Get-ItemProperty { @([pscustomobject]@{ PSPath = 'Microsoft.PowerShell.Core\Registry::HKEY_LOCAL_MACHINE\x'; DisplayName_Localized = '@C:\Windows\System32\mstsc.exe,-4000'; UninstallString = '"C:\Windows\System32\mstsc.exe" /uninstall' }) }
+        Mock @m Resolve-IndirectString { 'Connexion Bureau à distance' }
+        @(Get-UninstallEntry).DisplayName | Should -Be 'Connexion Bureau à distance'
+    }
+    It 'Resolve-IndirectString : valeur directe rendue telle quelle' {
+        Resolve-IndirectString -Value 'Nom direct' | Should -Be 'Nom direct'
+    }
+}
