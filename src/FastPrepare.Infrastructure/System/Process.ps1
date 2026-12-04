@@ -113,7 +113,11 @@ function Invoke-ExternalProcess {
     if (-not $reboot -and $SuccessExitCode -notcontains $exitCode) {
         $meaning = if ($ExitCodeMessage.ContainsKey($exitCode)) { $ExitCodeMessage[$exitCode] } else { $script:KnownExitCodes[$exitCode] }
         $detail = if ($meaning) { " ($meaning)" } else { '' }
-        throw ('« {0} » : code de sortie {1}{2}' -f $name, $exitCode, $detail)
+        # Code et sortie capturée joints à l'erreur : l'appelant peut les analyser (winget, A-5).
+        $failure = New-Object System.InvalidOperationException(('« {0} » : code de sortie {1}{2}' -f $name, $exitCode, $detail))
+        $failure.Data['ExitCode'] = $exitCode
+        if ($output) { $failure.Data['Output'] = [string]$output }
+        throw $failure
     }
     return [pscustomobject]@{ ExitCode = $exitCode; RebootRequired = $reboot; Duration = $duration; Output = $output }
 }

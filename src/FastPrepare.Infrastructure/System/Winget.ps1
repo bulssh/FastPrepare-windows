@@ -18,6 +18,43 @@ $script:WingetSourceDataMissing = -1978335217
 # Terme recherché pour vérifier qu'une source s'ouvre : il ne correspond à aucun paquet.
 $script:WingetSourceProbeQuery = 'fastprepare-sonde-source'
 
+# Sens des codes de sortie de winget, traduits du tableau officiel « Return codes » du dépôt
+# microsoft/winget-cli (doc/windows/package-manager/winget/returnCodes.md), jamais devinés (DEC29).
+# Clé : code signé sur 32 bits, tel que le rend le processus.
+$script:WingetExitCodeMessages = @{
+    -1978335231 = 'erreur interne de winget'                                       # 0x8A150001
+    -1978335230 = 'arguments de ligne de commande non valides'                     # 0x8A150002
+    -1978335226 = 'échec de l''exécution de l''installateur (ShellExecute)'       # 0x8A150006
+    -1978335224 = 'téléchargement de l''installateur impossible'                   # 0x8A150008
+    -1978335217 = 'données requises par la source manquantes'                      # 0x8A15000F
+    -1978335216 = 'aucun installateur du paquet ne convient à ce système'          # 0x8A150010
+    -1978335215 = 'l''empreinte de l''installateur ne correspond pas au manifeste' # 0x8A150011
+    -1978335212 = 'aucun paquet trouvé'                                            # 0x8A150014
+    -1978335207 = 'droits d''administrateur nécessaires'                           # 0x8A150019
+    -1978335174 = 'opération bloquée par une stratégie de groupe'                  # 0x8A15003A
+    -1978334975 = 'application en cours d''exécution : la fermer puis réessayer'   # 0x8A150101
+    -1978334974 = 'une autre installation est déjà en cours'                       # 0x8A150102
+    -1978334973 = 'fichier en cours d''utilisation'                                # 0x8A150103
+    -1978334972 = 'dépendance manquante sur ce poste'                              # 0x8A150104
+    -1978334971 = 'disque plein'                                                   # 0x8A150105
+    -1978334970 = 'mémoire insuffisante'                                           # 0x8A150106
+    -1978334969 = 'connexion internet nécessaire'                                  # 0x8A150107
+    -1978334968 = 'erreur de l''installateur (contacter l''éditeur)'               # 0x8A150108
+    -1978334966 = 'installation impossible avant un redémarrage'                   # 0x8A15010A
+    -1978334964 = 'installation annulée'                                           # 0x8A15010C
+    -1978334963 = 'une autre version est déjà installée'                           # 0x8A15010D
+    -1978334962 = 'une version plus récente est déjà installée'                    # 0x8A15010E
+    -1978334961 = 'installation bloquée par les stratégies de l''organisation'     # 0x8A15010F
+    -1978334960 = 'installation des dépendances du paquet impossible'              # 0x8A150110
+    -1978334957 = 'paquet non pris en charge par ce système'                       # 0x8A150113
+}
+# Échecs passagers (tableau officiel) : un seul nouvel essai après une attente. Téléchargement
+# impossible, autre installation en cours, pas de réseau ; et installateur « 1618 » (Windows
+# Installer : une autre installation est en cours) quand winget le cite dans sa sortie.
+$script:WingetTransientCodes = @(-1978335224, -1978334974, -1978334969)
+$script:InstallerTransientCodes = @(1618)
+$script:WingetRetryDelaySeconds = 60
+
 function Test-Winget {
     <# Vrai si winget.exe est disponible pour le compte courant. #>
     [CmdletBinding()]
@@ -83,12 +120,53 @@ function Install-WingetPackage {
     )
 
     $arguments = Get-WingetInstallArgument -Id $Id -Source $Source -Override $Override -Version $Version
-    $result = Invoke-Winget -ArgumentList $arguments -TimeoutMinutes $TimeoutMinutes `
-        -SuccessExitCode (@(0) + $script:WingetAlreadyInstalledCodes) -RebootExitCode $script:WingetRebootCodes -SourceRepair $SourceRepair -Log $Log
-    return [pscustomobject]@{
-        RebootRequired   = $result.RebootRequired
-        AlreadyInstalled = ($script:WingetAlreadyInstalledCodes -contains $result.ExitCode)
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            # Sortie capturée : en cas d'échec, ses dernières lignes et le code de l'installateur
+            # vont au journal (journal réel du 02/12 : code seul, cause inconnue).
+            $result = Invoke-Winget -ArgumentList $arguments -TimeoutMinutes $TimeoutMinutes -CaptureOutput `
+                -SuccessExitCode (@(0) + $script:WingetAlreadyInstalledCodes) -RebootExitCode $script:WingetRebootCodes -SourceRepair $SourceRepair -Log $Log
+            return [pscustomobject]@{
+                RebootRequired   = $result.RebootRequired
+                AlreadyInstalled = ($script:WingetAlreadyInstalledCodes -contains $result.ExitCode)
+            }
+        } catch {
+            $failure = $_.Exception
+            $output = [string]$failure.Data['Output']
+            $installerCode = Get-WingetInstallerExitCode -Output $output
+            $tail = @(Get-WingetOutputTail -Output $output)
+            if ($Log -and $tail.Count) { foreach ($line in $tail) { Write-RunLog -Log $Log -Level DEBUG -Message ('winget : ' + $line) } }
+            $message = $failure.Message
+            if ($null -ne $installerCode) { $message += (' ; code de l''installateur : {0}' -f $installerCode) }
+            $transient = ($script:WingetTransientCodes -contains $failure.Data['ExitCode']) -or ($null -ne $installerCode -and $script:InstallerTransientCodes -contains $installerCode)
+            if ($attempt -eq 1 -and $transient) {
+                if ($Log) { Write-RunLog -Log $Log -Level ATTN -Message ('{0} : échec passager ({1}), nouvel essai dans {2} s' -f $Id, $message, $script:WingetRetryDelaySeconds) }
+                Start-Sleep -Seconds $script:WingetRetryDelaySeconds
+                continue
+            }
+            throw $message
+        }
     }
+}
+
+function Get-WingetInstallerExitCode {
+    <# Code de sortie de l'installateur cité par winget dans sa sortie (« exit code: 1618 », « code de sortie : 1618 »), ou $null. #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][AllowNull()][string]$Output)
+    $match = [regex]::Match([string]$Output, '(?i)(?:exit code|code de sortie)\s*:?\s*(-?\d+)')
+    if ($match.Success) { return [int64]$match.Groups[1].Value }
+    return $null
+}
+
+function Get-WingetOutputTail {
+    <# Dernières lignes utiles de la sortie de winget (sans barres de progression ni indicateur tournant). #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyString()][AllowNull()][string]$Output, [int]$Count = 6)
+    $lines = @(([string]$Output -split "`r?`n") | ForEach-Object { $_.Trim() } | Where-Object {
+            $_ -and $_ -notmatch '^[\s\-\\|/█▒░■□\d.%KMGBk/s]*$' -and $_ -notmatch '[█▒░]'
+        })
+    return @($lines | Select-Object -Last $Count)
 }
 
 function Get-WingetInstallArgument {
@@ -238,6 +316,7 @@ function Invoke-Winget {
         RebootExitCode  = $RebootExitCode
         CaptureOutput   = [bool]$CaptureOutput
         TimeoutMinutes  = $TimeoutMinutes
+        ExitCodeMessage = $script:WingetExitCodeMessages
         Log             = $Log
     }
     $result = Invoke-ExternalProcess @call
