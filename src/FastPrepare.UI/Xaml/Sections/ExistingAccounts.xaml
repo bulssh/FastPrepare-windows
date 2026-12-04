@@ -1,0 +1,24 @@
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource Section}">
+  <!-- Sessions locales déjà présentes sur le poste : lecture seule (nom, groupe, activé, profil). -->
+  <StackPanel>
+    <TextBlock Style="{StaticResource H2}" Text="Sessions présentes sur le poste"/>
+    <Border BorderBrush="#E5E5E5" BorderThickness="1" CornerRadius="4">
+      <StackPanel>
+        <Grid Background="#F7F7F7">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="130"/>
+            <ColumnDefinition Width="90"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Text="Session" Margin="10,6,8,6" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+          <TextBlock Grid.Column="1" Text="Groupe" Margin="0,6,8,6" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+          <TextBlock Grid.Column="2" Text="État" Margin="0,6,8,6" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+        </Grid>
+        <StackPanel Name="PnlExistingAccounts"/>
+        <TextBlock Name="TxtExistingLoading" Style="{StaticResource Hint}" Margin="10,6" Text="Détection en cours…"/>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</Border>

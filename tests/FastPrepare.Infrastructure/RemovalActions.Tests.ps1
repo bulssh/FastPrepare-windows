@@ -332,3 +332,21 @@ Describe 'Get-UninstallEntry : mêmes entrées que « Programmes et fonctionnali
         Resolve-IndirectString -Value 'Nom direct' | Should -Be 'Nom direct'
     }
 }
+
+Describe 'Get-LocalAccount : groupe et état (D1, comptes simulés)' {
+    It 'groupe reconnu par le SID du groupe intégré, activée ou non, profil' {
+        Mock @m Get-CimInstance { @([pscustomobject]@{ SID = 'S-1-5-21-1-2-3-1001'; LocalPath = 'C:\Users\technicien' }) } -ParameterFilter { $ClassName -eq 'Win32_UserProfile' }
+        Mock @m Get-LocalUser { @(
+                [pscustomobject]@{ Name = 'technicien'; SID = [pscustomobject]@{ Value = 'S-1-5-21-1-2-3-1001' }; Enabled = $true }
+                [pscustomobject]@{ Name = 'Invité'; SID = [pscustomobject]@{ Value = 'S-1-5-21-1-2-3-501' }; Enabled = $false }
+                [pscustomobject]@{ Name = 'accueil'; SID = [pscustomobject]@{ Value = 'S-1-5-21-1-2-3-1003' }; Enabled = $true }) }
+        Mock @m Get-LocalGroupMemberSid { @('S-1-5-21-1-2-3-1001') } -ParameterFilter { $GroupSid -eq 'S-1-5-32-544' }
+        Mock @m Get-LocalGroupMemberSid { @('S-1-5-21-1-2-3-1003') } -ParameterFilter { $GroupSid -eq 'S-1-5-32-545' }
+        $accounts = @(Get-LocalAccount)
+        ($accounts | Where-Object Name -EQ 'technicien').Group | Should -Be 'Administrateurs'
+        ($accounts | Where-Object Name -EQ 'technicien').ProfilePath | Should -Be 'C:\Users\technicien'
+        ($accounts | Where-Object Name -EQ 'accueil').Group | Should -Be 'Utilisateurs'
+        ($accounts | Where-Object Name -EQ 'Invité').Enabled | Should -BeFalse
+        ($accounts | Where-Object Name -EQ 'Invité').Group | Should -Be ''
+    }
+}

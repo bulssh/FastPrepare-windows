@@ -37,7 +37,7 @@ function Get-MachineSnapshot {
         WingetAvailable     = $false
         WingetSourceReady   = $false
         Software            = @()
-        LocalAccounts       = [pscustomobject]@{ Removable = @(); Excluded = @(); Names = @() }
+        LocalAccounts       = [pscustomobject]@{ Removable = @(); Excluded = @(); Names = @(); All = @() }
         Adapters            = @()
         OneDrive            = [pscustomobject]@{ Path = ''; Exists = $false; FileCount = 0 }
         Profiles            = $null

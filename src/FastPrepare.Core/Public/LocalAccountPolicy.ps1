@@ -32,7 +32,8 @@ function Split-LocalAccount {
     <#
         Sépare les comptes locaux ({ Name, Sid, ProfilePath }) en supprimables et exclus.
         Renvoie { Removable = comptes ; Excluded = libellés « nom » ou « nom (connecté) » ;
-        Names = noms de tous les comptes (contrôle des doublons à la création d'une session) }.
+        Names = noms de tous les comptes (contrôle des doublons à la création d'une session) ;
+        All = tous les comptes tels que relevés }.
     #>
     [CmdletBinding()]
     param(
@@ -51,5 +52,6 @@ function Split-LocalAccount {
         elseif ($reason) { $excluded.Add([string]$a.Name) }
         else { $removable.Add($a) }
     }
-    return [pscustomobject]@{ Removable = $removable.ToArray(); Excluded = $excluded.ToArray(); Names = $names.ToArray() }
+    # All : tous les comptes, affichés en lecture seule (page Comptes, point D1).
+    return [pscustomobject]@{ Removable = $removable.ToArray(); Excluded = $excluded.ToArray(); Names = $names.ToArray(); All = @($Account | Where-Object { $_ }) }
 }
