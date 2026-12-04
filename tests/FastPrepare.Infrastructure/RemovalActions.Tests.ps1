@@ -151,19 +151,60 @@ Describe 'OneDrive' {
         (Get-OneDriveClientState).Present | Should -BeFalse
     }
 
-    It 'chaque installateur trouvé est lancé avec /uninstall, /allusers pour l''installation pour tous' {
-        Mock @m Get-OneDriveSetupPath { @([pscustomobject]@{ Path = 'C:\Windows\System32\OneDriveSetup.exe'; AllUsers = $false }, [pscustomobject]@{ Path = 'C:\Program Files\Microsoft OneDrive\24.1\OneDriveSetup.exe'; AllUsers = $true }) }
+    It 'installation pour tous : son désinstalleur /allusers d''abord ; une fois le client parti, plus rien n''est lancé (journal réel du 02/12)' {
+        Mock @m Get-OneDriveSetupPath { @(
+                [pscustomobject]@{ Path = 'C:\Program Files\Microsoft OneDrive\25.0\OneDriveSetup.exe'; Kind = 'Machine'; Arguments = '/uninstall /allusers' }
+                [pscustomobject]@{ Path = 'C:\Windows\System32\OneDriveSetup.exe'; Kind = 'System'; Arguments = '/uninstall' }) }
+        Mock @m Test-Path { $true } -ParameterFilter { $LiteralPath -like '*OneDriveSetup.exe' }
         Mock @m Stop-ProcessByName { 0 }
+        $script:clientChecks = 0
+        Mock @m Get-OneDriveClientState { $script:clientChecks++; [pscustomobject]@{ Present = ($script:clientChecks -eq 1); Reasons = @('client installé') } }
         Mock @m Invoke-ExternalProcess { [pscustomobject]@{ ExitCode = 0; RebootRequired = $false } }
-        (Uninstall-OneDrive).Changed | Should -BeTrue
-        Should -Invoke @m Invoke-ExternalProcess -Times 1 -ParameterFilter { $FilePath -like '*System32*' -and $ArgumentList -eq '/uninstall' }
+        $result = Uninstall-OneDrive
+        $result.Changed | Should -BeTrue
+        $result.Uninstaller | Should -BeLike '*Program Files*'
         Should -Invoke @m Invoke-ExternalProcess -Times 1 -ParameterFilter { $FilePath -like '*Program Files*' -and $ArgumentList -eq '/uninstall /allusers' }
+        Should -Invoke @m Invoke-ExternalProcess -Times 0 -ParameterFilter { $FilePath -like '*System32*' }
     }
-    It 'aucun installateur : déjà désinstallé' {
-        Mock @m Get-OneDriveSetupPath { }
+    It 'un désinstalleur en échec n''arrête pas les suivants' {
+        Mock @m Get-OneDriveSetupPath { @(
+                [pscustomobject]@{ Path = 'C:\Program Files\Microsoft OneDrive\25.0\OneDriveSetup.exe'; Kind = 'Machine'; Arguments = '/uninstall /allusers' }
+                [pscustomobject]@{ Path = 'C:\Windows\System32\OneDriveSetup.exe'; Kind = 'System'; Arguments = '/uninstall' }) }
+        Mock @m Test-Path { $true } -ParameterFilter { $LiteralPath -like '*OneDriveSetup.exe' }
+        Mock @m Stop-ProcessByName { 0 }
+        $script:clientChecks = 0
+        Mock @m Get-OneDriveClientState { $script:clientChecks++; [pscustomobject]@{ Present = ($script:clientChecks -lt 3); Reasons = @('client installé') } }
+        Mock @m Invoke-ExternalProcess { throw '« OneDriveSetup.exe » : code de sortie -2147219813' } -ParameterFilter { $FilePath -like '*Program Files*' }
+        Mock @m Invoke-ExternalProcess { [pscustomobject]@{ ExitCode = 0; RebootRequired = $false } } -ParameterFilter { $FilePath -like '*System32*' }
+        (Uninstall-OneDrive).Uninstaller | Should -BeLike '*System32*'
+    }
+    It 'désinstalleur supprimé par le précédent : jamais lancé (journal réel du 23/11)' {
+        Mock @m Get-OneDriveSetupPath { @(
+                [pscustomobject]@{ Path = 'C:\Users\t\AppData\Local\Microsoft\OneDrive\25.0\OneDriveSetup.exe'; Kind = 'User'; Arguments = '/uninstall' }
+                [pscustomobject]@{ Path = 'C:\Windows\System32\OneDriveSetup.exe'; Kind = 'System'; Arguments = '/uninstall' }) }
+        Mock @m Test-Path { $false } -ParameterFilter { $LiteralPath -like '*AppData*OneDriveSetup.exe' }
+        Mock @m Test-Path { $true } -ParameterFilter { $LiteralPath -like '*System32*' }
+        Mock @m Stop-ProcessByName { 0 }
+        $script:clientChecks = 0
+        Mock @m Get-OneDriveClientState { $script:clientChecks++; [pscustomobject]@{ Present = ($script:clientChecks -eq 1); Reasons = @('client installé') } }
+        Mock @m Invoke-ExternalProcess { [pscustomobject]@{ ExitCode = 0; RebootRequired = $false } }
+        [void](Uninstall-OneDrive)
+        Should -Invoke @m Invoke-ExternalProcess -Times 0 -ParameterFilter { $FilePath -like '*AppData*' }
+        Should -Invoke @m Invoke-ExternalProcess -Times 1 -ParameterFilter { $FilePath -like '*System32*' }
+    }
+    It 'client absent : déjà désinstallé, rien n''est lancé' {
+        Mock @m Get-OneDriveClientState { [pscustomobject]@{ Present = $false; Reasons = @() } }
         Mock @m Invoke-ExternalProcess { }
         (Uninstall-OneDrive).Changed | Should -BeFalse
         Should -Invoke @m Invoke-ExternalProcess -Times 0
+    }
+    It 'client toujours là après tous les essais : erreur qui cite les échecs' {
+        Mock @m Get-OneDriveSetupPath { @([pscustomobject]@{ Path = 'C:\Windows\System32\OneDriveSetup.exe'; Kind = 'System'; Arguments = '/uninstall' }) }
+        Mock @m Test-Path { $true } -ParameterFilter { $LiteralPath -like '*OneDriveSetup.exe' }
+        Mock @m Stop-ProcessByName { 0 }
+        Mock @m Get-OneDriveClientState { [pscustomobject]@{ Present = $true; Reasons = @('client installé : C:\Program Files\Microsoft OneDrive\OneDrive.exe') } }
+        Mock @m Invoke-ExternalProcess { throw 'code de sortie 1' }
+        { Uninstall-OneDrive } | Should -Throw '*OneDrive toujours installé*code de sortie 1*'
     }
     It 'profil par défaut : la ruche est déchargée même si la suppression échoue' {
         $default = Join-Path $TestDrive 'Default'

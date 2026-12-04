@@ -9,7 +9,7 @@ Register-Step -Id 'remove-onedrive' -Section 3 -Title 'Désinstallation de OneDr
     $ms = $Selection.MicrosoftApps
     if (-not $ms.OneDrive) { return }
 
-    New-StepAction -Label 'OneDrive : OneDriveSetup.exe /uninstall (+ /allusers si installé pour tous)' -Parameters @{ Kind = 'OneDriveUninstall' }
+    New-StepAction -Label 'OneDrive : désinstalleur de son installation (pour tous : /uninstall /allusers ; session : /uninstall)' -Parameters @{ Kind = 'OneDriveUninstall' }
     New-StepAction -Label 'OneDrive : retrait de la clé Run OneDriveSetup du profil Default' -Parameters @{ Kind = 'OneDriveDefaultProfileRun' }
 
     if (-not $ms.OneDriveFolder) { return }
