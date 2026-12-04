@@ -64,6 +64,19 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
         }
     }
 
+    It 'mémo des actions manuelles dans le menu latéral, plus dans le Récapitulatif (B3)' {
+        InModuleScope FastPrepare.UI {
+            $memo = $script:Shell.Controls.TxtMemo
+            $memo.Inlines.Count | Should -BeGreaterThan 0
+            $parent = $memo
+            $inRecap = $false
+            while ($parent) {
+                if ($parent -eq $script:Shell.Controls.PageRecap) { $inRecap = $true }
+                $parent = [System.Windows.LogicalTreeHelper]::GetParent($parent)
+            }
+            $inRecap | Should -BeFalse
+        }
+    }
     It 'Suivant et Précédent suivent le parcours' {
         InModuleScope FastPrepare.UI {
             Show-WizardPage -Id 'poste'

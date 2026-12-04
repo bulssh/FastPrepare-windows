@@ -31,6 +31,7 @@
         'Test-WizardPageOnPath',
         'Get-WizardNeighbor',
         'Get-WizardNextLabel',
+        'Get-InitialWindowLayout',
         'Get-UninstallMsiProductCode',
         'Get-UninstallExecutable',
         'Get-UninstallProbeTarget',

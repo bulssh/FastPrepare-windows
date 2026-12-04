@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Préparation de poste" Width="1280" Height="720" MinWidth="1100" MinHeight="620"
+        Title="Préparation de poste" Width="1280" Height="720" MinWidth="1100" MinHeight="600"
         WindowStartupLocation="CenterScreen" Background="#F3F3F3" FontFamily="Segoe UI" FontSize="13"
         Foreground="{StaticResource TextBrush}">
   <!--
@@ -23,6 +23,10 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Top">
           <TextBlock Text="Préparation de poste" FontSize="17" FontWeight="SemiBold"/>
+          <!-- Mémo : actions manuelles hors outil (config.ManualReminders), visible sur toutes les pages. -->
+          <Border Background="{StaticResource MemoBackgroundBrush}" BorderBrush="{StaticResource MemoBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,8,0,0">
+            <TextBlock Name="TxtMemo" TextWrapping="Wrap" Foreground="{StaticResource MemoTextBrush}" FontSize="11.5"/>
+          </Border>
           <Border Name="BdNet" CornerRadius="14" Padding="12,6" Margin="0,12,0,0" HorizontalAlignment="Left" Background="{StaticResource NetKoBackgroundBrush}">
             <StackPanel Orientation="Horizontal">
               <Ellipse Name="NetDot" Width="10" Height="10" Fill="{StaticResource NetKoDotBrush}" VerticalAlignment="Center"/>
@@ -104,10 +108,6 @@
                   <TextBlock Name="TxtPlanSummary" TextWrapping="Wrap" FontWeight="SemiBold"/>
                   <StackPanel Name="PnlPlan" Margin="0,6,0,0"/>
                 </StackPanel>
-              </Border>
-              <!-- Mémo : actions manuelles hors outil (texte issu de config.ManualReminders) -->
-              <Border Background="#FFF8D6" BorderBrush="#E8C84A" BorderThickness="1" CornerRadius="6" Padding="16,10" Margin="0,0,0,12">
-                <TextBlock Name="TxtMemo" TextWrapping="Wrap" Foreground="#3D3200" FontSize="12.5"/>
               </Border>
             </StackPanel>
           </ScrollViewer>

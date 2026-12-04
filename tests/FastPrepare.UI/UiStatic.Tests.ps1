@@ -48,6 +48,11 @@ BeforeAll {
 }
 
 Describe 'Fichiers XAML' {
+    It '<Name> : aucune barre de défilement dans une tuile, c''est la page qui défile (petits écrans)' -ForEach @($xamlFiles | Where-Object { $_.Path -like '*\Sections\*' -and @('DiskUsage.xaml', 'SoftwareCatalogSettings.xaml') -notcontains $_.Name }) {
+        # Exceptions : l'analyse de disque (outil plein écran) et la liste du catalogue (page de réglages).
+        $text = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+        $text | Should -Not -Match '<ScrollViewer|MaxHeight=|<ListBox|<ListView|<DataGrid'
+    }
     It '<Name> : XML bien formé' -ForEach $xamlFiles {
         $document = New-Object System.Xml.XmlDocument
         { $document.Load($Path) } | Should -Not -Throw
