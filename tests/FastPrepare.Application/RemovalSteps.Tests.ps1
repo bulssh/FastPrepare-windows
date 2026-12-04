@@ -106,12 +106,12 @@ Describe 'Mode réel — désinstallations' {
     }
 
     It 'Office MSI encore inscrit après ODT : action en échec, redémarrage gardé au bilan (audit BUG-023)' {
-        Mock @m Get-InstalledOfficeKind { [pscustomobject]@{ ClickToRun = $false; Msi = $true } }
+        Mock @m Get-InstalledOfficeKind { [pscustomobject]@{ ClickToRun = $false; Msi = $true; MsiProducts = @([pscustomobject]@{ DisplayName = 'Microsoft Office Professionnel Plus 2016'; ProductCode = '{90160000-0011-0000-0000-0000000FF1CE}' }) } }
         $selection = New-Selection
         $selection.MicrosoftApps.OfficeMsi = $true
         $results = Invoke-ExecutionPlan -Plan (New-ExecutionPlan -Selection $selection -Snapshot (New-TestSnapshot) -Context $context) -Context $context
         $results[0].Outcome | Should -Be 'Failed'
-        $results[0].Error | Should -Match 'Office MSI encore inscrit.*redémarrage final'
+        $results[0].Error | Should -Match 'Office MSI encore inscrit sur le poste \(Microsoft Office Professionnel Plus 2016 \{90160000-0011.*redémarrage final'
         $results[0].RebootRequired | Should -BeTrue
         Should -Invoke @m Invoke-Odt -Times 1 -ParameterFilter { $Xml -match 'RemoveMSI' -and $Xml -notmatch 'Remove All' }
         ([System.IO.File]::ReadAllText($context.Log.FilePath)) | Should -Not -Match 'suppression vérifiée'
@@ -139,7 +139,7 @@ Describe 'Mode réel — désinstallations' {
     }
 
     It 'seul Office MSI présent, seule la suppression Click-to-Run demandée : rien à faire' {
-        Mock @m Get-InstalledOfficeKind { [pscustomobject]@{ ClickToRun = $false; Msi = $true } }
+        Mock @m Get-InstalledOfficeKind { [pscustomobject]@{ ClickToRun = $false; Msi = $true; MsiProducts = @([pscustomobject]@{ DisplayName = 'Microsoft Office Professionnel Plus 2016'; ProductCode = '{90160000-0011-0000-0000-0000000FF1CE}' }) } }
         $selection = New-Selection
         $selection.MicrosoftApps.OfficeClickToRun = $true
         $plan = New-ExecutionPlan -Selection $selection -Snapshot (New-TestSnapshot) -Context $context

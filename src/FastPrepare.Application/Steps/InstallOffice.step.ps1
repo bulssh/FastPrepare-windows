@@ -27,8 +27,8 @@ Register-Step -Id 'install-office' -Section 6 -Title 'Installation d''Office' -P
     param($Action, $Context)
     $log = $Context.Log
     $p = $Action.Parameters
+    # Le XML figure déjà au journal (détails de l'action) : il n'est pas recopié une seconde fois.
     Write-RunLog -Log $log -Message ("Office : téléchargement et installation par ODT, compter plusieurs minutes selon la connexion")
-    foreach ($line in ($p.Xml -split "`r`n")) { Write-RunLog -Log $log -Message ('     ' + $line) }
     $setup = Initialize-OdtFolder -Folder $Context.Paths.OdtFolder -SetupUrl $Context.Config.Office.OdtSetupUrl -Log $log
     $result = Invoke-Odt -SetupPath $setup -Xml $p.Xml -Name 'installation' -TimeoutMinutes 120 -Log $log
     $installed = @(Get-OfficeClickToRunProduct)
@@ -37,10 +37,11 @@ Register-Step -Id 'install-office' -Section 6 -Title 'Installation d''Office' -P
         throw ("ODT terminé, mais {0} absent de la configuration Click-to-Run (produits trouvés : {1})" -f $p.ProductId, $found)
     }
     Write-RunLog -Log $log -Message ('Office {0} installé ; activation à faire à la main' -f $p.ProductId)
-    if ($p.RemoveMsi -and (Get-InstalledOfficeKind).Msi) {
+    $kind = Get-InstalledOfficeKind
+    if ($p.RemoveMsi -and $kind.Msi) {
         # Retrait MSI demandé mais non constaté : l'action n'est pas réussie (audit BUG-023).
-        $message = ('Office {0} installé, mais Office MSI encore inscrit sur le poste : ' +
-            'vérifier après le redémarrage final ; sinon, le désinstaller depuis Paramètres › Applications') -f $p.ProductId
+        $message = ('Office {0} installé, mais Office MSI encore inscrit sur le poste ({1}) : ' +
+            'vérifier après le redémarrage final ; sinon, le désinstaller depuis Paramètres › Applications') -f $p.ProductId, (Format-OfficeMsiProduct -Product $kind.MsiProducts)
         throw (New-StepFailure -RebootRequired -Message $message)
     }
     [pscustomobject]@{ RebootRequired = $result.RebootRequired }

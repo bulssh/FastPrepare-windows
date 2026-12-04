@@ -69,8 +69,9 @@ Register-Step -Id 'remove-microsoft-apps' -Section 3 -Title 'Désinstallation de
             if ($p.Msi -and $after.Msi) {
                 # Retrait non constaté : jamais annoncé réussi (audit BUG-023). Microsoft : il peut
                 # se terminer au redémarrage, qui n'est pas imposé.
-                throw (New-StepFailure -RebootRequired -Message ('ODT terminé, mais Office MSI encore inscrit sur le poste : ' +
-                        'vérifier après le redémarrage final ; sinon, le désinstaller depuis Paramètres › Applications'))
+                $message = ('ODT terminé, mais Office MSI encore inscrit sur le poste ({0}) : ' +
+                    'vérifier après le redémarrage final ; sinon, le désinstaller depuis Paramètres › Applications') -f (Format-OfficeMsiProduct -Product $after.MsiProducts)
+                throw (New-StepFailure -RebootRequired -Message $message)
             }
             Write-RunLog -Log $log -Message 'Office : suppression vérifiée sur le poste'
             [pscustomobject]@{ RebootRequired = $result.RebootRequired }

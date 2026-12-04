@@ -56,3 +56,28 @@ Describe 'New-OdtInstallXml (XML universel du cahier)' {
         { [xml](New-OdtInstallXml -ProductId 'A&B<C' -Channel 'X') } | Should -Not -Throw
     }
 }
+
+Describe 'Test-OfficeMsiProduct (vrais produits Office MSI 2010-2016 seulement)' {
+    It 'compte : <Name>' -ForEach @(
+        @{ Name = 'Office 2016 Professionnel Plus'; Code = '{90160000-0011-0000-0000-0000000FF1CE}'; Version = '16.0.4266.1001'; System = $null }
+        @{ Name = 'Office 2010 Standard'; Code = '{90140000-0012-0000-0000-0000000FF1CE}'; Version = '14.0.4763.1000'; System = 0 }
+        @{ Name = 'Office 2013 Famille et Petite Entreprise'; Code = '{91150000-0013-0000-1000-0000000FF1CE}'; Version = ''; System = $null }
+    ) {
+        Test-OfficeMsiProduct -ProductCode $Code -DisplayName $Name -DisplayVersion $Version -SystemComponent $System | Should -BeTrue
+    }
+    It 'ne compte pas : <Why>' -ForEach @(
+        @{ Why = 'composant de Click-to-Run (Extensibility)'; Name = 'Office 16 Click-to-Run Extensibility Component'; Code = '{90160000-008C-0000-1000-0000000FF1CE}'; Version = '16.0.19029.20000'; System = $null }
+        @{ Why = 'composant de Click-to-Run (Licensing)'; Name = 'Office 16 Click-to-Run Licensing Component'; Code = '{90160000-008F-0000-1000-0000000FF1CE}'; Version = '16.0.19029.20000'; System = $null }
+        @{ Why = 'composant de Click-to-Run (Localization)'; Name = 'Office 16 Click-to-Run Localization Component'; Code = '{90160000-008C-040C-1000-0000000FF1CE}'; Version = '16.0.19029.20000'; System = $null }
+        @{ Why = 'entrée système (invisible dans Programmes et fonctionnalités)'; Name = 'Microsoft Office Proofing (French) 2016'; Code = '{90160000-001F-040C-0000-0000000FF1CE}'; Version = '16.0.4266.1001'; System = 1 }
+        @{ Why = 'code d''un autre éditeur'; Name = 'Complément Office d''exemple'; Code = '{A7AB73A3-0000-0000-0000-6AEFFBDE4C91}'; Version = '1.0'; System = $null }
+        @{ Why = 'Office 2007 (hors 2010-2016)'; Name = 'Microsoft Office Standard 2007'; Code = '{90120000-0012-0000-0000-0000000FF1CE}'; Version = '12.0.6612.1000'; System = $null }
+        @{ Why = 'sans nom affiché'; Name = ''; Code = '{90160000-0011-0000-0000-0000000FF1CE}'; Version = '16.0'; System = $null }
+    ) {
+        Test-OfficeMsiProduct -ProductCode $Code -DisplayName $Name -DisplayVersion $Version -SystemComponent $System | Should -BeFalse
+    }
+    It 'liste lisible des produits cités dans les messages' {
+        Format-OfficeMsiProduct -Product @([pscustomobject]@{ DisplayName = 'Office A'; ProductCode = '{1}' }, [pscustomobject]@{ DisplayName = 'Office B'; ProductCode = '{2}' }) | Should -Be 'Office A {1} ; Office B {2}'
+        Format-OfficeMsiProduct -Product @() | Should -Be 'entrée non précisée'
+    }
+}

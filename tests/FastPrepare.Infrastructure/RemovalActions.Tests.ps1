@@ -278,3 +278,26 @@ Describe 'Get-OfficeClickToRunProduct' {
         @(Get-OfficeClickToRunProduct).Count | Should -Be 0
     }
 }
+
+Describe 'Get-OfficeMsiProduct (registre simulé)' {
+    It 'composants de Click-to-Run ignorés, vrai produit MSI cité' {
+        Mock -ModuleName FastPrepare.Infrastructure Get-ChildItem {
+            if ($Path -like '*WOW6432Node*') { return @() }
+            @(
+                [pscustomobject]@{ PSChildName = '{90160000-008C-0000-1000-0000000FF1CE}'; PSPath = 'r1' }
+                [pscustomobject]@{ PSChildName = '{90160000-0011-0000-0000-0000000FF1CE}'; PSPath = 'r2' }
+                [pscustomobject]@{ PSChildName = '{11111111-2222-3333-4444-555555555555}'; PSPath = 'r3' }
+            )
+        }
+        Mock -ModuleName FastPrepare.Infrastructure Get-ItemProperty {
+            switch ($LiteralPath) {
+                'r1' { [pscustomobject]@{ DisplayName = 'Office 16 Click-to-Run Extensibility Component'; DisplayVersion = '16.0.19029.20000' } }
+                'r2' { [pscustomobject]@{ DisplayName = 'Microsoft Office Professionnel Plus 2016'; DisplayVersion = '16.0.4266.1001' } }
+            }
+        }
+        $products = @(Get-OfficeMsiProduct)
+        $products.Count | Should -Be 1
+        $products[0].ProductCode | Should -Be '{90160000-0011-0000-0000-0000000FF1CE}'
+        (Get-InstalledOfficeKind).MsiProducts[0].DisplayName | Should -Be 'Microsoft Office Professionnel Plus 2016'
+    }
+}

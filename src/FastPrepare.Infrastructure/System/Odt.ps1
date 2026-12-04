@@ -61,24 +61,44 @@ function Get-RunningOfficeApp {
     foreach ($key in $names.Keys) { if ($running -contains $key) { $names[$key] } }
 }
 
+function Get-OfficeMsiProduct {
+    <#
+        Vrais produits Office MSI 2010 à 2016 inscrits sur le poste : { DisplayName, ProductCode }.
+        Règle dans FastPrepare.Core (Test-OfficeMsiProduct) : les composants que Office
+        Click-to-Run inscrit lui-même sous un code « …0000000FF1CE} » n'en sont pas (faux
+        « Office MSI encore inscrit » relevé lors des préparations réelles de novembre et décembre 2026).
+    #>
+    [CmdletBinding()]
+    param()
+    foreach ($root in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall') {
+        foreach ($key in @(Get-ChildItem -Path $root -ErrorAction SilentlyContinue)) {
+            if ($key.PSChildName -notmatch '0000000FF1CE\}$') { continue }
+            $entry = Get-ItemProperty -LiteralPath $key.PSPath -ErrorAction SilentlyContinue
+            if (-not $entry) { continue }
+            $systemComponent = if ($entry.PSObject.Properties['SystemComponent']) { $entry.SystemComponent } else { $null }
+            $version = if ($entry.PSObject.Properties['DisplayVersion']) { [string]$entry.DisplayVersion } else { '' }
+            if (Test-OfficeMsiProduct -ProductCode $key.PSChildName -DisplayName ([string]$entry.DisplayName) -DisplayVersion $version -SystemComponent $systemComponent) {
+                [pscustomobject]@{ DisplayName = [string]$entry.DisplayName; ProductCode = [string]$key.PSChildName }
+            }
+        }
+    }
+}
+
 function Get-InstalledOfficeKind {
     <#
-        Office présent sur le poste : { ClickToRun, Msi }. Click-to-Run : au moins un produit dans
-        sa configuration. MSI (2010 à 2016) : une entrée de désinstallation dont le code produit
-        se termine par « 0000000FF1CE} », suffixe commun aux produits Office installés par MSI.
+        Office présent sur le poste : { ClickToRun, Msi, MsiProducts }. Click-to-Run : au moins un
+        produit dans sa configuration. MSI (2010 à 2016) : vrais produits Office MSI
+        (Get-OfficeMsiProduct), cités dans les messages.
         Sert à ne pas lancer l'outil de déploiement d'Office pour une suppression sur un poste sans
         Office : il y échoue (code -1) au lieu de répondre « rien à retirer ».
     #>
     [CmdletBinding()]
     param()
-    $msi = $false
-    foreach ($root in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall') {
-        $keys = @(Get-ChildItem -Path $root -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-0000000FF1CE\}$' })
-        if ($keys.Count -gt 0) { $msi = $true; break }
-    }
+    $msiProducts = @(Get-OfficeMsiProduct)
     return [pscustomobject]@{
-        ClickToRun = (@(Get-OfficeClickToRunProduct).Count -gt 0)
-        Msi        = $msi
+        ClickToRun  = (@(Get-OfficeClickToRunProduct).Count -gt 0)
+        Msi         = ($msiProducts.Count -gt 0)
+        MsiProducts = $msiProducts
     }
 }
 
