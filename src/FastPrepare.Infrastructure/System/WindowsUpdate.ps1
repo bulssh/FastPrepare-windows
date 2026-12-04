@@ -8,6 +8,32 @@
 # Codes de résultat de l'API (OperationResultCode).
 $script:WuResultCodes = @{ 0 = 'non démarré'; 1 = 'en cours'; 2 = 'réussi'; 3 = 'réussi avec erreurs'; 4 = 'échec'; 5 = 'interrompu' }
 
+# Sens des codes d'erreur (HResult) d'une mise à jour, traduits de la référence Microsoft
+# « Windows Update error reference » et des codes d'erreur système ; jamais devinés (DEC29).
+# Clé : code hexadécimal en majuscules.
+$script:WuErrorMessages = @{
+    '0x80240016' = 'une autre installation est en cours ou un redémarrage obligatoire est en attente' # WU_E_INSTALL_NOT_ALLOWED
+    '0x80242014' = 'l''opération d''après redémarrage de la mise à jour est encore en attente'          # WU_E_UH_POSTREBOOTSTILLPENDING
+    '0x80070BC9' = 'redémarrage nécessaire pour annuler les modifications'                            # ERROR_FAIL_REBOOT_REQUIRED
+    '0x8024200B' = 'l''installateur de la mise à jour a échoué'                                       # WU_E_UH_INSTALLERFAILURE
+    '0x80242017' = 'la pile de maintenance doit d''abord être mise à jour'                            # WU_E_UH_NEW_SERVICING_STACK_REQUIRED
+    '0x80240022' = 'échec pour toutes les mises à jour'                                               # WU_E_ALL_UPDATES_FAILED
+    '0x8024001E' = 'service ou système en cours d''arrêt'                                             # WU_E_SERVICE_STOP
+    '0x8024001F' = 'connexion réseau indisponible'                                                    # WU_E_NO_CONNECTION
+}
+# Échecs documentés comme « redémarrage requis d'abord » : à reprendre après le redémarrage final,
+# sans mettre l'étape en échec (décision du 04/12, préparation réelle du 02/12).
+$script:WuRebootFirstCodes = @('0x80240016', '0x80242014', '0x80070BC9')
+
+function Format-WuErrorCode {
+    <# « 0x80240016 (sens) » à partir du HResult d'une mise à jour ; sens omis s'il n'est pas documenté. #>
+    param([int64]$HResult)
+    $hex = '0x{0:X8}' -f ([int64]$HResult -band [int64]4294967295)
+    $meaning = $script:WuErrorMessages[$hex]
+    if ($meaning) { return ('{0} ({1})' -f $hex, $meaning) }
+    return $hex
+}
+
 function Invoke-WindowsUpdatePass {
     <#
         Recherche les mises à jour non installées et non masquées, accepte leurs contrats, télécharge
@@ -15,7 +41,8 @@ function Invoke-WindowsUpdatePass {
         Aucune mise à jour n'est écartée d'office : constaté sur poste réel, les pilotes se déclarent
         souvent « peut demander une saisie » (CanRequestUserInput) alors qu'ils s'installent sans
         intervention ; une mise à jour qui exigerait vraiment une saisie échoue et est signalée.
-        Renvoie { Found, Installed, Partial (titres « réussi avec erreurs »), Failed (titres), RebootRequired, Remaining }.
+        Renvoie { Found, Installed, Partial (titres « réussi avec erreurs »), Deferred (titres à reprendre
+        après redémarrage, avec leur code), Failed (titres, avec leur code), RebootRequired, Remaining }.
         Remaining : mises à jour encore disponibles après la passe (une seule passe, question QO3).
     #>
     [CmdletBinding()]
@@ -27,7 +54,7 @@ function Invoke-WindowsUpdatePass {
     if (-not $Session) { $Session = New-Object -ComObject 'Microsoft.Update.Session' }
     $Session.ClientApplicationID = 'FastPrepare'
 
-    $result = [pscustomobject]@{ Found = 0; Installed = 0; Partial = @(); Failed = @(); RebootRequired = $false; Remaining = 0 }
+    $result = [pscustomobject]@{ Found = 0; Installed = 0; Partial = @(); Deferred = @(); Failed = @(); RebootRequired = $false; Remaining = 0 }
 
     Write-WuLog -Log $Log -Message 'Windows Update : recherche des mises à jour…'
     $updates = @(Get-WuUpdate -Session $Session -Criteria $Criteria)
@@ -68,18 +95,30 @@ function Invoke-WindowsUpdatePass {
         $installation = $installer.Install()
         $index = 0
         foreach ($update in $downloaded) {
-            $code = [int]$installation.GetUpdateResult($index).ResultCode
+            $updateResult = $installation.GetUpdateResult($index)
+            $code = [int]$updateResult.ResultCode
             $meaning = $script:WuResultCodes[$code]
+            # Code d'erreur et redémarrage propres à chaque mise à jour (IUpdateInstallationResult).
+            $hresult = if ($updateResult.PSObject.Properties['HResult']) { [int64]$updateResult.HResult } else { 0 }
+            $needsReboot = [bool]($updateResult.PSObject.Properties['RebootRequired'] -and $updateResult.RebootRequired)
+            $errorText = if ($hresult -ne 0) { Format-WuErrorCode -HResult $hresult } else { '' }
+            $hex = '0x{0:X8}' -f ($hresult -band [int64]4294967295)
             if ($code -eq 2) {
                 $result.Installed++
-                Write-WuLog -Log $Log -Level OK -Message ('Windows Update : {0} ({1})' -f $update.Title, $meaning)
+                $state = if ($needsReboot) { 'réussi, redémarrage nécessaire' } else { $meaning }
+                Write-WuLog -Log $Log -Level OK -Message ('Windows Update : {0} ({1})' -f $update.Title, $state)
             } elseif ($code -eq 3) {
                 # « Réussi avec erreurs » : installée en partie, jamais comptée comme réussie (audit BUG-013).
                 $result.Partial += [string]$update.Title
-                Write-WuLog -Log $Log -Level ATTN -Message ('Windows Update : {0} — {1}' -f $update.Title, $meaning)
+                Write-WuLog -Log $Log -Level ATTN -Message ('Windows Update : {0} — {1}{2}' -f $update.Title, $meaning, $(if ($errorText) { ' ' + $errorText } else { '' }))
+            } elseif ($hresult -ne 0 -and $script:WuRebootFirstCodes -contains $hex) {
+                # Un redémarrage est d'abord nécessaire (souvent des pilotes après une mise à jour de
+                # fonctionnalité) : à reprendre après le redémarrage final, pas un échec (décision du 04/12).
+                $result.Deferred += ('{0} ({1})' -f $update.Title, $hex)
+                Write-WuLog -Log $Log -Level ATTN -Message ('Windows Update : {0} — à reprendre après le redémarrage final : {1}' -f $update.Title, $errorText)
             } else {
-                $result.Failed += [string]$update.Title
-                Write-WuLog -Log $Log -Level ERREUR -Message ('Windows Update : {0} — {1}' -f $update.Title, $meaning)
+                $result.Failed += $(if ($errorText) { '{0} ({1})' -f $update.Title, $hex } else { [string]$update.Title })
+                Write-WuLog -Log $Log -Level ERREUR -Message ('Windows Update : {0} — {1}{2}' -f $update.Title, $meaning, $(if ($errorText) { ' ' + $errorText } else { '' }))
             }
             $index++
         }
