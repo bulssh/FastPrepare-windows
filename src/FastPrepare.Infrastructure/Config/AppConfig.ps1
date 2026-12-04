@@ -126,6 +126,12 @@ function Assert-AppConfig {
         }
     }
 
+    # ComputerName (facultatif) : convention de nommage du client, vérifiée en lecture seule (page Poste).
+    if (Test-ConfigField $report $Config 'ComputerName' '' Object -Optional) {
+        [void](Test-ConfigField $report $Config.ComputerName 'Pattern' 'ComputerName' Regex)
+        [void](Test-ConfigField $report $Config.ComputerName 'Example' 'ComputerName' NonEmptyString -Optional)
+    }
+
     # Agents (facultatif, DEC37) : éditeurs attendus dans le certificat des installateurs RMM et antivirus.
     if (Test-ConfigField $report $Config 'Agents' '' Object -Optional) {
         foreach ($kind in 'Rmm', 'Antivirus') {

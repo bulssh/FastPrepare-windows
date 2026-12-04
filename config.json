@@ -146,6 +146,11 @@
     "ApplyOnBattery": true
   },
 
+  "ComputerName": {
+    "Pattern": "^(LP-)?ID\\d{5}$",
+    "Example": "LP-ID00000 ou ID00000"
+  },
+
   "Printers": {
     "DriverFolder": "C:\\Drivers"
   },

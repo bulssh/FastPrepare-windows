@@ -16,6 +16,7 @@
   <SolidColorBrush x:Key="BorderBrush" Color="#D6D6D6"/>
   <SolidColorBrush x:Key="BorderSubtleBrush" Color="#EFEFEF"/>
   <SolidColorBrush x:Key="SuccessBrush" Color="#0F7B0F"/>
+  <SolidColorBrush x:Key="SuccessLightBrush" Color="#DFF6DD"/>
   <SolidColorBrush x:Key="WarningBrush" Color="#8A5A00"/>
   <SolidColorBrush x:Key="WarningLightBrush" Color="#FFF4CE"/>
   <SolidColorBrush x:Key="ErrorBrush" Color="#C42B1C"/>

@@ -88,6 +88,7 @@
         'Get-OfficeClickToRunProduct',
         'Get-InstalledOfficeKind',
         'Get-OfficeMsiProduct',
+        'Get-BitLockerState',
         'Invoke-WindowsUpdatePass',
         'Publish-RunProgress',
         'Copy-RunLogToDrive',
