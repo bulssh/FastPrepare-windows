@@ -4,8 +4,10 @@
     sans lire le disque.
 #>
 
-# Dossiers de C:\Users qui ne sont jamais des profils supprimables.
-$script:ReservedProfileFolders = @('Default', 'Default User', 'Public', 'All Users', 'defaultuser0')
+# Dossiers de C:\Users qui ne sont jamais des profils supprimables. « defaultuser0 » (compte
+# résiduel de l'installation de Windows) n'en fait plus partie : son compte est proposé à la
+# suppression, avec son profil (décision du 04/12, préparation réelle du 23/11).
+$script:ReservedProfileFolders = @('Default', 'Default User', 'Public', 'All Users')
 
 function ConvertTo-NormalizedPath {
     <# Chemin absolu normalisé (résout « .. », supprime le séparateur final) ; erreur si le chemin est relatif. #>

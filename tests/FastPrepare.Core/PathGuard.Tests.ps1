@@ -8,6 +8,8 @@
 Describe 'Test-SafeProfilePath (suppression d''un profil, section 4)' {
     It 'accepte le profil d''un autre compte : <Path>' -ForEach @(
         @{ Path = 'C:\Users\ancien' }, @{ Path = 'c:\users\Ancien\' }
+        # Compte résiduel de l'installation de Windows : supprimable avec son profil (décision du 04/12).
+        @{ Path = 'C:\Users\defaultuser0' }
     ) {
         Test-SafeProfilePath -Path $Path -ProfilesRoot $users -CurrentProfile $current | Should -BeTrue
     }
@@ -17,6 +19,8 @@ Describe 'Test-SafeProfilePath (suppression d''un profil, section 4)' {
         @{ Path = 'C:\Users\'; Why = 'dossier des profils, séparateur final' }
         @{ Path = 'C:\Users\Default'; Why = 'profil par défaut' }
         @{ Path = 'C:\Users\Public'; Why = 'dossier public' }
+        @{ Path = 'C:\Users\Default User'; Why = 'ancien profil par défaut' }
+        @{ Path = 'C:\Users\All Users'; Why = 'lien historique' }
         @{ Path = 'C:\Users\technicien'; Why = 'profil connecté' }
         @{ Path = 'C:\Users\TECHNICIEN'; Why = 'profil connecté, autre casse' }
         @{ Path = 'C:\Users\ancien\..\..\Windows'; Why = 'évasion par ..' }

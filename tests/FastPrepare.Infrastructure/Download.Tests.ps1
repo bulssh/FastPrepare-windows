@@ -81,3 +81,19 @@ Describe 'Assert-TrustedExecutable' {
         { Assert-TrustedExecutable -Path $unsigned -ExpectedSigner '' } | Should -Throw '*non valide*'
     }
 }
+
+Describe 'Assert-InstallerFile (lien qui ne mène pas à un installateur)' {
+    It '<Name> : <Expected>' -ForEach @(
+        @{ Name = 'exe'; Kind = 'Exe'; Bytes = [byte[]](0x4D, 0x5A, 0x90, 0x00); Expected = 'accepté' }
+        @{ Name = 'msi'; Kind = 'Msi'; Bytes = [byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0x00); Expected = 'accepté' }
+        @{ Name = 'page web au lieu d''un msi'; Kind = 'Msi'; Bytes = [System.Text.Encoding]::UTF8.GetBytes('<!DOCTYPE html><html><head>'); Expected = 'page web reçue' }
+        @{ Name = 'page web au lieu d''un exe'; Kind = 'Exe'; Bytes = [System.Text.Encoding]::UTF8.GetBytes("`r`n<html lang=""fr"">"); Expected = 'page web reçue' }
+        @{ Name = 'exe au lieu d''un msi'; Kind = 'Msi'; Bytes = [byte[]](0x4D, 0x5A, 0x90, 0x00, 0, 0, 0, 0); Expected = 'contenu inattendu' }
+        @{ Name = 'fichier vide'; Kind = 'Exe'; Bytes = [byte[]]@(); Expected = 'fichier vide' }
+    ) {
+        $path = Join-Path $TestDrive ('f-' + [guid]::NewGuid().ToString('N'))
+        [System.IO.File]::WriteAllBytes($path, $Bytes)
+        if ($Expected -eq 'accepté') { { Assert-InstallerFile -Path $path -Kind $Kind } | Should -Not -Throw }
+        else { { Assert-InstallerFile -Path $path -Kind $Kind } | Should -Throw "*ne mène pas à un installateur ($Expected)*" }
+    }
+}
