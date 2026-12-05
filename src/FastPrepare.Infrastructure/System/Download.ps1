@@ -147,6 +147,29 @@ function Assert-TrustedExecutable {
     }
 }
 
+function Assert-InstallerFile {
+    <#
+        Vérifie que le fichier téléchargé est bien un installateur, d'après ses premiers octets :
+        « MZ » pour un .exe, en-tête OLE (D0 CF 11 E0 A1 B1 1A E1) pour un .msi. Sinon, erreur
+        lisible ; « page web reçue » si le contenu commence comme du HTML.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][ValidateSet('Exe', 'Msi')][string]$Kind
+    )
+    $head = New-Object byte[] 512
+    $stream = [System.IO.File]::OpenRead($Path)
+    try { $read = $stream.Read($head, 0, $head.Length) } finally { $stream.Dispose() }
+    $ole = [byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1)
+    $ok = if ($Kind -eq 'Exe') { $read -ge 2 -and $head[0] -eq 0x4D -and $head[1] -eq 0x5A }
+    else { $read -ge 8 -and -not (Compare-Object -ReferenceObject $ole -DifferenceObject $head[0..7] -SyncWindow 0) }
+    if ($ok) { return }
+    $text = [System.Text.Encoding]::UTF8.GetString($head, 0, [Math]::Max(0, $read)).TrimStart([char]0xFEFF, ' ', "`t", "`r", "`n")
+    $what = if ($text -match '^(?i)<(!doctype|html|head|\?xml)') { 'page web reçue' } elseif ($read -eq 0) { 'fichier vide' } else { 'contenu inattendu' }
+    throw ("le lien ne mène pas à un installateur ({0}) : vérifier le lien dans la console de l'éditeur" -f $what)
+}
+
 function Get-ExecutableSigner {
     <# Sujet du certificat de signature d'un fichier (ex. « CN=Bitdefender SRL, O=Bitdefender SRL, … ») ; vide s'il n'est pas signé. #>
     [CmdletBinding()]

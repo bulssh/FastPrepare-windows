@@ -21,17 +21,20 @@ Describe 'Resolve-UtilityKey (présélection, section 5)' {
 }
 
 Describe 'Inventaire (section 10)' {
-    It 'bloc aligné N/S puis une ligne MAC par carte' {
+    It 'bloc « Libellé : valeur » : N/S puis une ligne MAC par carte, même forme que l''en-tête' {
         $adapters = @([pscustomobject]@{ Name = 'Ethernet'; Mac = '00-11-22-33-44-55' }, [pscustomobject]@{ Name = 'Wi-Fi'; Mac = '66-77-88-99-AA-BB' })
         $lines = (Format-InventoryText -Serial 'SN0000TEST' -Adapter $adapters) -split "`r`n"
-        $lines[0] | Should -Be ('{0,-22} {1}' -f 'N/S', 'SN0000TEST')
-        $lines[2] | Should -Be ('{0,-22} {1}' -f 'MAC Wi-Fi', '66-77-88-99-AA-BB')
+        $lines[0] | Should -Be 'N/S          : SN0000TEST'
+        $lines[1] | Should -Be 'MAC Ethernet : 00-11-22-33-44-55'
+        $lines[2] | Should -Be 'MAC Wi-Fi    : 66-77-88-99-AA-BB'
     }
-    It 'export : en-tête puis bloc' {
+    It 'export : en-tête puis bloc, tous les « : » dans la même colonne' {
         $identity = [pscustomobject]@{ HostName = 'PC1'; Manufacturer = 'LENOVO'; Model = '20NR' }
-        $content = Format-InventoryExport -Identity $identity -InventoryText 'BLOC' -Date ([datetime]'2026-11-10 10:47')
-        $content[0] | Should -Be 'Date         : 10/11/2026 10:47'
-        $content[-1] | Should -Be 'BLOC'
+        $text = Format-InventoryText -Serial 'SN0000TEST' -Adapter @([pscustomobject]@{ Name = 'Ethernet 2'; Mac = '00-11-22-33-44-55' })
+        $content = @(Format-InventoryExport -Identity $identity -InventoryText $text -Date ([datetime]'2026-11-10 10:47'))
+        $content[0] | Should -Be 'Date           : 10/11/2026 10:47'
+        $lines = @($content[0..3]) + @($content[4] -split "`r`n")
+        @($lines | ForEach-Object { $_.IndexOf(' : ') } | Sort-Object -Unique).Count | Should -Be 1
     }
     It 'nom de fichier sûr : <Value> → <Expected>' -ForEach @(
         @{ Value = 'SN0000TEST'; Expected = 'SN0000TEST' }

@@ -47,6 +47,7 @@ Describe 'Mode réel — agent RMM et antivirus' {
     BeforeEach {
         Mock @m Save-RemoteInstaller { Join-Path $Folder $FileName }
         Mock @m Assert-TrustedExecutable { }
+        Mock @m Assert-InstallerFile { }
         Mock @m Get-ExecutableSigner { 'CN=NinjaOne LLC, O=NinjaOne LLC' }
         Mock @m Get-SystemExecutablePath { "C:\Windows\System32\$Name" }
         Mock @m Invoke-ExternalProcess { [pscustomobject]@{ ExitCode = 0; RebootRequired = $false } }
@@ -113,5 +114,15 @@ Describe 'Mode réel — agent RMM et antivirus' {
         [System.IO.File]::ReadAllText($context.Log.FilePath) | Should -Not -Match 'aHR0cHM6Ly9leGVtcGxl'
         Should -Invoke @m Invoke-ExternalProcess -Times 1 -ParameterFilter { $DisplayName -eq 'setupdownloader_[…].exe' }
         Should -Invoke @m Save-RemoteInstaller -Times 1 -ParameterFilter { $DisplayUrl -eq 'https://cloud.gravityzone.example/…' }
+    }
+
+    It 'lien vers une page web : message clair, ni signature ni lancement (journal réel du 23/11)' {
+        Mock @m Assert-InstallerFile { throw "le lien ne mène pas à un installateur (page web reçue) : vérifier le lien dans la console de l'éditeur" }
+        $selection.Agents.RmmUrl = $rmmUrl
+        $results = Invoke-ExecutionPlan -Plan (New-ExecutionPlan -Selection $selection -Snapshot (New-TestSnapshot) -Context $context) -Context $context
+        $results[-1].Outcome | Should -Be 'Failed'
+        $results[-1].Error | Should -Match 'ne mène pas à un installateur \(page web reçue\)'
+        Should -Invoke @m Assert-TrustedExecutable -Times 0
+        Should -Invoke @m Invoke-ExternalProcess -Times 0
     }
 }

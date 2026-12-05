@@ -37,6 +37,9 @@ function Invoke-LinkInstaller {
     $folder = Join-Path (Join-Path $Context.Paths.Cache 'agents') $Installer.Kind.ToLowerInvariant()
     try {
         $path = Save-RemoteInstaller -Url $Installer.Url -Folder $folder -FileName $Installer.FileName -DisplayUrl $displayUrl -Log $log
+        # Une page web (lien de partage, page de connexion…) n'est pas un installateur : le dire
+        # avant le contrôle de signature, qui répondrait « UnknownError » (journal réel du 23/11).
+        Assert-InstallerFile -Path $path -Kind $(if ($Installer.Runner -eq 'msiexec') { 'Msi' } else { 'Exe' })
         Assert-TrustedExecutable -Path $path -ExpectedSigner ''
         $signer = Get-ExecutableSigner -Path $path
         $expected = @()

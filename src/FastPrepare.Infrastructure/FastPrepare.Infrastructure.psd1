@@ -39,6 +39,7 @@
         'Expand-DownloadedArchive',
         'Assert-TrustedExecutable',
         'Get-ExecutableSigner',
+        'Assert-InstallerFile',
         'Set-PowerTimeout',
         'Get-PowerTimeoutSetting',
         'Disable-AdapterIpv6',
