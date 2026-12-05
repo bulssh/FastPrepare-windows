@@ -66,6 +66,9 @@ function New-MainWindow {
             $fragment = Import-Xaml -Path (Join-Path $xamlFolder $section.XamlFile)
             $section.Root = $fragment.Root
             $section.Controls = $fragment.Controls
+            # Icône de la tuile devant son titre (point G1), d'après la table de FastPrepare.Core.
+            $title = Find-SectionTitle -Root $fragment.Root
+            if ($title) { [void](Set-IconText -TextBlock $title -Glyph (Get-UiIcon -Id $section.Id) -Text $title.Text) }
             [void]$panels[$section.Column].Children.Add($fragment.Root)
         } else {
             $section.Controls = $shell
@@ -236,7 +239,8 @@ function Update-WizardNavigation {
         $page = $entry.Page
         $label = if ($page.Number -gt 0) { '{0}.  {1}' -f $page.Number, $page.Title } else { $page.Title }
         if ($blocked -contains $page.Id) { $label += '  ⚠' }
-        $entry.Nav.Content = $label
+        # Icône de la page devant son libellé (point G1).
+        $entry.Nav.Content = Set-IconText -TextBlock ([System.Windows.Controls.TextBlock]::new()) -Glyph (Get-UiIcon -Id ('page:' + $page.Id)) -Text $label
     }
 }
 

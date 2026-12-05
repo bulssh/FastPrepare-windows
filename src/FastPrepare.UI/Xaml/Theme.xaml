@@ -69,6 +69,8 @@
   <SolidColorBrush x:Key="DiskMapEmpty" Color="#343A43"/>
 
   <!-- Styles -->
+  <!-- Icônes : police de Windows 11, repli Windows 10 (point G1). -->
+  <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
   <Style x:Key="Section" TargetType="Border">
     <Setter Property="Background" Value="White"/>
     <Setter Property="BorderBrush" Value="#E0E0E0"/>
