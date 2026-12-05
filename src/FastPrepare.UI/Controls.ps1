@@ -211,3 +211,38 @@ function Get-CheckedCardKey {
     }
     return $null
 }
+
+function Set-IconText {
+    <#
+        Remplace le texte d'un TextBlock par une icône (glyphe de la police d'icônes, point G1) suivie
+        du texte. Sans icône, le texte seul. Renvoie le TextBlock.
+    #>
+    param([Parameter(Mandatory)][System.Windows.Controls.TextBlock]$TextBlock, [AllowEmptyString()][AllowNull()][string]$Glyph, [Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    $TextBlock.Inlines.Clear()
+    if ($Glyph) {
+        $icon = New-Object System.Windows.Documents.Run($Glyph)
+        $icon.FontFamily = Get-ThemeResource -Key 'IconFont'
+        $icon.FontWeight = [System.Windows.FontWeights]::Normal
+        $icon.BaselineAlignment = [System.Windows.BaselineAlignment]::Center
+        $TextBlock.Inlines.Add($icon)
+        $TextBlock.Inlines.Add((New-Object System.Windows.Documents.Run('  ')))
+    }
+    $TextBlock.Inlines.Add((New-Object System.Windows.Documents.Run($Text)))
+    return $TextBlock
+}
+
+function Find-SectionTitle {
+    <# Premier TextBlock de style H2 d'un fragment de section (son titre), ou $null. #>
+    param([Parameter(Mandatory)]$Root)
+    $h2 = Get-ThemeResource -Key 'H2'
+    $queue = New-Object System.Collections.Generic.Queue[object]
+    $queue.Enqueue($Root)
+    while ($queue.Count -gt 0) {
+        $node = $queue.Dequeue()
+        if ($node -is [System.Windows.Controls.TextBlock] -and $node.Style -eq $h2) { return $node }
+        if ($node -is [System.Windows.DependencyObject]) {
+            foreach ($child in [System.Windows.LogicalTreeHelper]::GetChildren($node)) { $queue.Enqueue($child) }
+        }
+    }
+    return $null
+}

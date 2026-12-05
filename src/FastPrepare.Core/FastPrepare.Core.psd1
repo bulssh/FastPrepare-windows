@@ -34,6 +34,8 @@
         'Get-WizardNeighbor',
         'Get-WizardNextLabel',
         'Get-InitialWindowLayout',
+        'Get-UiIcon',
+        'Get-UiIconId',
         'Get-UninstallMsiProductCode',
         'Get-UninstallExecutable',
         'Get-UninstallProbeTarget',

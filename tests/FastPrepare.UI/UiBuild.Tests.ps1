@@ -112,6 +112,21 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
             [string]$shell.BdRunBanner.Visibility | Should -Be 'Collapsed'
         }
     }
+    It 'icônes : chaque tuile et chaque entrée du menu commencent par leur glyphe de Segoe Fluent Icons (G1)' {
+        InModuleScope FastPrepare.UI {
+            # L'analyse de disque (outil plein écran) n'a pas de titre de tuile : son icône est dans le menu.
+            foreach ($section in @(Get-UiSection | Where-Object { $_.XamlFile -and $_.Id -ne 'disk-usage' })) {
+                $title = Find-SectionTitle -Root $section.Root
+                $title | Should -Not -BeNullOrEmpty -Because "section $($section.Id)"
+                $glyph = Get-UiIcon -Id $section.Id
+                $glyph | Should -Not -BeNullOrEmpty -Because "section $($section.Id) sans icône"
+                @($title.Inlines)[0].Text | Should -Be $glyph
+            }
+            foreach ($entry in $script:Pages.Values) {
+                @($entry.Nav.Content.Inlines)[0].Text | Should -Be (Get-UiIcon -Id ('page:' + $entry.Page.Id))
+            }
+        }
+    }
     It 'Suivant et Précédent suivent le parcours' {
         InModuleScope FastPrepare.UI {
             Show-WizardPage -Id 'poste'
@@ -180,7 +195,7 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
             ($problems | ForEach-Object { $_.Message }) -join ' | ' | Should -Match 'mot de passe à saisir'
             ($problems | ForEach-Object { $_.PageId }) | Should -Contain 'comptes'
             Update-WizardNavigation -Problem $problems
-            [string]$script:Pages['comptes'].Nav.Content | Should -Match '⚠'
+            (@($script:Pages['comptes'].Nav.Content.Inlines) | ForEach-Object { $_.Text }) -join '' | Should -Match '⚠'
         }
     }
 
