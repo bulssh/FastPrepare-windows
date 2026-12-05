@@ -296,6 +296,25 @@ La fenêtre n'a pas pu être affichée pendant le développement : cette recette
 - [ ] Fenêtre agrandie puis réduite : la carte se redessine à la nouvelle taille.
 - [ ] Pendant une exécution (Lancer) : la page reste utilisable ; après l'analyse, aucun fichier ni réglage du poste n'a changé.
 
+## Retours de décembre 2026 — lots A à G
+
+- [x] Mode réel (poste de test) : assistants en tête, puis « vous pouvez laisser le poste » au journal ; entrées Microsoft 365 grisées dans la liste et ignorées ; entrée orpheline et msiexec 1605 « à vérifier » sans attente ; rapport final « N réussie(s), 0 en échec, N à vérifier » (DEC39). *(5 décembre 2026)*
+- [x] Après une installation Click-to-Run : plus de « Office MSI encore inscrit » (composants `…0000000FF1CE}` marqués `SystemComponent=1` ignorés). *(5 décembre 2026)*
+- [x] `tools\Compare-ProgramList.ps1` : aucune différence avec « Programmes et fonctionnalités ». *(5 décembre 2026, poste de développement et poste de test)*
+- [ ] OneDrive installé pour tous (`/allusers`) puis par utilisateur : un seul désinstalleur lancé, celui de l'installation trouvée ; aucun `OneDriveSetup.exe` absent lancé.
+- [ ] Session `defaultuser0` : proposée et supprimée avec son profil.
+- [ ] Lien d'agent qui mène à une page web : « le lien ne mène pas à un installateur (page web reçue) », sans contrôle de signature.
+- [ ] winget en échec : code traduit, fin de la sortie au journal, un seul nouvel essai après 60 s si la cause est passagère.
+- [ ] Windows Update : code de chaque mise à jour au journal ; mise à jour « redémarrage requis d'abord » rappelée « à reprendre après le redémarrage final », étape non en échec.
+- [ ] Écran 1366×768 à 100 % et 1920×1080 à 150 % : fenêtre agrandie au besoin, aucune tuile avec sa propre barre de défilement ; mémo dans le menu latéral.
+- [x] Icônes devant les titres des tuiles et dans le menu ; glyphes d'état lisibles (pas de « ? »). *(5 décembre 2026, simulation)*
+- [ ] Page Poste : état BitLocker (lecture seule) ; badge vert si le nom suit `ComputerName.Pattern`, orange sinon.
+- [ ] Applications au démarrage : même liste que le Gestionnaire des tâches ; après exécution, les cases cochées y sont « Désactivé » (DEC40).
+- [ ] Comptes et domaine : sessions présentes (groupe, activée, profil) ; motif sous le champ fautif ; bouton « Ajouter cette session à la liste » bien visible.
+- [x] Page Vérifications : « Tout tester » donne internet, disque et winget au vert, sans rien modifier. *(5 décembre 2026, simulation)*
+- [ ] Page Vérifications : lien, domaine, lecteur réseau ou imprimante en échec ; saisie modifiée : le résultat repasse « non testé » ; Lancer reste possible, l'échec est rappelé à la confirmation.
+- [ ] Bandeau pendant l'exécution, puis rappel Lenovo après le rapport final jusqu'à la fermeture de l'outil (poste Lenovo).
+
 ## Recette complète sur postes de marque (DEC6)
 
 > **Mode réel par défaut depuis le 17 novembre 2026**, sur décision du propriétaire du projet, après les recettes en mode réel des 16 et 17 novembre sur un poste de test non constructeur (détail dans `docs/architecture_plan.md`). Les points ci-dessous restent à dérouler sur un poste de **chaque marque** ; `Lancer.cmd -Simulation` reste disponible pour un essai à blanc.

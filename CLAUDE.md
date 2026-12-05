@@ -71,7 +71,7 @@ section, un logiciel : `docs/architecture_plan.md` §10.
 | `Lancer.cmd -Simulation` | L'outil, sans rien modifier (**toujours ce mode-là hors VM** : sans paramètre, l'outil s'ouvre en mode réel) |
 
 L'intégration continue (`.github/workflows/ci.yml`, Windows PowerShell 5.1) lance les trois premières
-à chaque envoi sur `main`. État au 17 novembre 2026 : 1 876 tests, lint sans constat, vérification sans
+à chaque envoi sur `main`. État au 5 décembre 2026 : 2 131 tests, lint sans constat, vérification sans
 fenêtre réussie sur le poste de développement.
 
 ## Pièges déjà rencontrés
@@ -85,6 +85,10 @@ fenêtre réussie sur le poste de développement.
 - **Ni dépendre de ce qui y est installé** : un test qui lit le vrai registre passe sur un poste avec
   Office et échoue sur la machine de l'intégration continue (constaté avec `Get-InstalledOfficeKind`).
   Simuler aussi les fonctions de détection, et regarder l'onglet Actions après chaque envoi.
+- Modules en `StrictMode` : un simulacre auquel manque une propriété lue par le code casse le test ;
+  compléter les simulacres (`New-TestSnapshot`) à chaque nouvelle propriété.
+- `0xFFFFFFFF` vaut -1 (Int32) : écrire `[int64]4294967295`. Simuler `Invoke-CimMethod` demande une
+  vraie `CimInstance` (`New-CimInstance -ClientOnly`).
 - Encodages : `.ps1/.psm1/.psd1` en UTF-8 **avec BOM** et CRLF ; `.xaml/.json/.md` en CRLF sans BOM.
 - WPF ne s'affiche pas à travers SSH (pas de bureau) : la construction de la fenêtre se teste avec
   `New-MainWindow` (sans affichage) ; l'affichage réel se vérifie dans la console de la VM.
@@ -110,6 +114,11 @@ Aussi au 17 novembre 2026 : Lenovo par Commercial Vantage, paquet Enterprise (DE
 abandonné), option `SessionOnly` du
 catalogue et Claude retiré (DEC30), branches GitHub inutiles supprimées (seule `main` reste),
 cahier des charges et maquette (artefacts claude.ai de Yanis) mis à jour jusqu'à DEC30.
+
+Décembre 2026 : retours de deux préparations réelles sur postes Lenovo et d'interface, lots A à G
+(DEC39, DEC40, page Vérifications, icônes natives, applications au démarrage ; détail dans
+`docs/architecture_plan.md`, cases restantes dans `docs/recette.md`). Les journaux réels restent hors
+dépôt (noms de clients, N/S, MAC) : rien de nominatif dans le code, les tests ni la doc.
 
 Le laboratoire de Yanis n'a **ni poste de marque, ni console RMM, ni antivirus** : ces points ne
 peuvent pas être vérifiés avant les premières préparations réelles.
