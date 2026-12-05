@@ -130,3 +130,10 @@ function Start-DomainJoinFormTest {
         Complete-DomainJoinFormTest -Line @([pscustomobject]@{ Level = 'ERREUR'; Text = "Test interrompu : $message" })
     }
 }
+
+function Get-DomainJoinPasswordCopy {
+    <# Copie en lecture seule du mot de passe saisi (SecureString, jamais lue en clair), pour un test ; à libérer par l'appelant. #>
+    $password = (Get-UiSection -Id 'domain-join').Controls.PwdDomain.SecurePassword
+    $password.MakeReadOnly()
+    return $password
+}

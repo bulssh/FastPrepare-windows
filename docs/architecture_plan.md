@@ -1162,7 +1162,30 @@ Lot 3 (sécurité, décisions du propriétaire du projet) :
 Deux préparations réelles sur postes Lenovo (journaux hors dépôt) : faux échecs à l'étape 5
 (logiciels déjà retirés par Office, Teams, OneDrive ou un autre désinstalleur), entrée orpheline,
 msiexec 1605 suivi d'une attente inutile, assistants mêlés aux désinstallations silencieuses.
-Correction : DEC39.---
+Correction : DEC39.
+
+### Préparations réelles de décembre 2026 — lots A-2 à G
+
+Suite des mêmes journaux (hors dépôt, rien de nominatif repris), puis retours d'interface du
+propriétaire du projet. Une branche par lot, chaînées dans l'ordre ci-dessous.
+
+| Lot | Correction ou ajout |
+|---|---|
+| A-2 OneDrive | Le désinstalleur de l'installation trouvée (Program Files `/allusers`, profil, System32 en dernier recours), existence vérifiée juste avant chaque lancement, essai suivant après un échec, arrêt dès que le client a disparu. |
+| A-3 Office MSI | `Get-OfficeMsiProduct` : versions 14 à 16 seulement, sans `SystemComponent=1` ni composant Click-to-Run (faux « Office MSI encore inscrit » après une installation Click-to-Run) ; l'entrée est citée ; XML d'Office écrit une seule fois (DEBUG). |
+| A-4 | `defaultuser0` sort des dossiers réservés (supprimable avec son profil) ; inventaire aligné « Libellé : valeur » ; lien qui mène à une page web refusé avant le contrôle de signature (en-tête `MZ` ou OLE attendu). |
+| A-5 winget | Codes de retour traduits d'après la documentation officielle de winget ; fin de la sortie au journal en cas d'échec, code de l'installateur cité ; un seul nouvel essai après 60 s pour une cause passagère documentée (téléchargement, réseau, installateur 1618). |
+| A-6 Windows Update | Code et « redémarrage nécessaire » de chaque mise à jour ; les codes documentés « redémarrage requis d'abord » (`0x80240016`, `0x80242014`, `0x80070BC9`) passent en « à reprendre après le redémarrage final », sans échec. |
+| G-2 + B3 | Fenêtre agrandie si la zone de travail est ≤ 1366×768, plus de défilement dans les tuiles ; mémo « fait à la main » dans le menu latéral. |
+| G-1 | Icônes natives (Segoe Fluent Icons, repli Segoe MDL2 Assets) devant les titres et dans le menu ; table unique `Core/Public/UiIcons.ps1`. Aucune image dans le dépôt. |
+| B1-B2 | État BitLocker en lecture seule (« Inconnu » en cas d'erreur, jamais un faux « Non chiffré ») ; convention de nom `ComputerName.Pattern` dans `config.json`, badge vert ou orange. |
+| C1 | Liste des logiciels identique à « Programmes et fonctionnalités » (4 emplacements Uninstall, entrées sans `UninstallString` écartées sauf `WindowsInstaller=1`, noms localisés résolus) ; contrôle en lecture seule `tools\Compare-ProgramList.ps1`. |
+| C2 | Applications au démarrage, voir et désactiver (DEC40), étape `disable-startup-apps` au rang 18. |
+| D1-D3 | Sessions présentes (groupe, activée, profil) ; motif d'erreur sous chaque champ ; bouton d'ajout pleine largeur. |
+| E1 | Page « Vérifications » avant le récapitulatif : tests en lecture seule (internet, disque, winget, liens, domaine, lecteurs, imprimantes), en tâche de fond ; un résultat devient « non testé » si la saisie change ; un échec avertit sans bloquer Lancer. Test d'architecture : aucune écriture dans `Preflight.ps1`. |
+| F1 | Bandeau pendant toute l'exécution (« vous pouvez laisser le poste » après les assistants), puis rappel Lenovo après le rapport final jusqu'à la fermeture de l'outil. |
+
+---
 
 ## 10. Recettes d'extension — ajouter une fonctionnalité
 

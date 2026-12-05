@@ -32,7 +32,7 @@ Describe 'Plan — jonction au domaine' {
         @($plan.Actions | Where-Object StepId -EQ 'join-domain') | Should -BeNullOrEmpty
     }
 
-    It 'toujours la dernière action (rang 18), libellé sans mot de passe' {
+    It 'toujours la dernière action (rang 19), libellé sans mot de passe' {
         $context = New-TestContext -Folder $TestDrive
         $selection = New-DomainSelection
         $selection.NewLocalAccounts.Items = @(New-LocalAccountRequest -Name 'jdupont' -Password (New-TestSecret $secretText))
@@ -40,7 +40,7 @@ Describe 'Plan — jonction au domaine' {
         $plan = New-ExecutionPlan -Selection $selection -Snapshot (New-TestSnapshot) -Context $context
         $action = $plan.Actions[-1]
         $action.StepId | Should -Be 'join-domain'
-        $action.StepNumber | Should -Be 18
+        $action.StepNumber | Should -Be 19
         (Get-StepOrder)[-1] | Should -Be 'join-domain'
         $action.Label | Should -Be 'Jonction au domaine : Add-Computer -DomainName entreprise.local (compte entreprise.local\adm-jonction) — sans redémarrage, effective au redémarrage final'
         $action.Parameters.Password | Should -BeOfType [System.Security.SecureString]

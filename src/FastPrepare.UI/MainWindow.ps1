@@ -275,6 +275,9 @@ function Update-ReviewPage {
     foreach ($warning in @($plan.Warnings)) {
         Add-ReviewLine -Text ('⚠ ' + $warning) -BrushKey 'WarningBrush'
     }
+    # Vérifications en échec ou non lancées : rappelées, sans bloquer Lancer (point E1).
+    $preflight = Get-PreflightSummary
+    if ($preflight) { Add-ReviewLine -Text ('⚠ ' + $preflight) -BrushKey 'WarningBrush' }
 }
 
 function Add-ReviewLine {
@@ -485,7 +488,7 @@ function Invoke-Launch {
 
         if ($context.Mode -ne 'Simulation') {
             $answer = [System.Windows.MessageBox]::Show(
-                ("Lancer la préparation du poste ?`n`n{0}`n`nAucun redémarrage automatique." -f (Format-ExecutionPlanSummary -Plan $plan)),
+                ("Lancer la préparation du poste ?`n`n{0}{1}`n`nAucun redémarrage automatique." -f (Format-ExecutionPlanSummary -Plan $plan), (Format-PreflightConfirmation)),
                 'Préparation de poste', 'YesNo', 'Question')
             if ($answer -ne 'Yes') { return }
         }
@@ -549,6 +552,13 @@ function Set-RunProgress {
     $script:ProgressText = 'Action {0} / {1} : {2}' -f $Current, $Total, $short
     $shell.TxtGoHint.Text = $script:ProgressText
     Set-RunBanner -Text ('Application des correctifs en cours — action {0} / {1} : {2}' -f $Current, $Total, $short)
+}
+
+function Format-PreflightConfirmation {
+    <# Ligne ajoutée à la confirmation de Lancer quand des vérifications sont en échec ou non lancées (point E1). #>
+    $summary = Get-PreflightSummary
+    if ($summary) { return ("`n`n⚠ {0}" -f $summary) }
+    return ''
 }
 
 function Set-RunBanner {

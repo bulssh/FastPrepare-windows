@@ -27,6 +27,7 @@ function Get-WizardPage {
         @{ Id = 'comptes'; Kind = 'Step'; Title = 'Comptes et domaine'; Subtitle = 'Créer les sessions locales du poste et le joindre au domaine.' }
         @{ Id = 'installations'; Kind = 'Step'; Title = 'Installations'; Subtitle = 'Utilitaire constructeur, Office, logiciels, agent RMM et antivirus.' }
         @{ Id = 'systeme'; Kind = 'Step'; Title = 'Système et réseau'; Subtitle = 'Mises à jour, réglages de Windows, lecteurs réseau et imprimantes.' }
+        @{ Id = 'verifications'; Kind = 'Step'; Title = 'Vérifications'; Subtitle = 'Tester ce qui servira pendant la préparation, sans rien modifier, et corriger avant de lancer.' }
         @{ Id = 'recap'; Kind = 'Review'; Title = 'Récapitulatif'; Subtitle = 'Relire les actions prévues, puis lancer.' }
         @{ Id = 'catalogue'; Kind = 'Settings'; Title = 'Catalogue logiciels'; Subtitle = 'Logiciels proposés à l''étape Installations, enregistrés sur la clé.' }
         @{ Id = 'disque'; Kind = 'Tool'; Title = 'Analyse de disque'; Subtitle = 'Voir ce qui occupe le disque : dossiers, types de fichiers et carte des tailles. Lecture seule.' }
