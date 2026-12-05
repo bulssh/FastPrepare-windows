@@ -2,7 +2,7 @@
 
 Ce fichier est lu au début de chaque session Claude Code. Il résume tout ce qu'il faut savoir pour
 continuer le projet sans l'historique des conversations précédentes. Les détails sont dans
-`docs/architecture_plan.md` (plan, décisions DEC1 à DEC39, journal des itérations), `docs/recette.md`
+`docs/architecture_plan.md` (plan, décisions DEC1 à DEC40, journal des itérations), `docs/recette.md`
 (recettes manuelles) et `docs/CONTRIBUTING.md` (règles de code). En cas de doute, ces documents font foi.
 
 ## Le projet
@@ -57,7 +57,7 @@ moteur), `FastPrepare.UI` (WPF : coquille `MainWindow`, une section par fragment
 Le parcours de l'interface est décrit dans `Core/Public/Wizard.ps1` : Poste, Nettoyage, Comptes et
 domaine, Installations, Système et réseau, Récapitulatif (seul bouton Lancer), puis hors parcours :
 Catalogue logiciels et Analyse de disque (outil en lecture seule, itération 19).
-18 étapes d'exécution, ordre dans `Application/StepOrder.ps1`. Recettes pour ajouter une étape, une
+19 étapes d'exécution, ordre dans `Application/StepOrder.ps1`. Recettes pour ajouter une étape, une
 section, un logiciel : `docs/architecture_plan.md` §10.
 
 ## Commandes

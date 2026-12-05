@@ -12,6 +12,8 @@ function New-Selection {
     $selection = [pscustomobject]@{
         PSTypeName     = 'FastPrepare.Selection'
         Software       = [pscustomobject]@{ Items = @() }
+        # Applications au démarrage à désactiver (point C2, DEC40) : objets de Get-StartupApp.
+        StartupApps    = [pscustomobject]@{ Items = @() }
         MicrosoftApps  = [pscustomobject]@{
             OfficeClickToRun = $false
             OfficeMsi        = $false
