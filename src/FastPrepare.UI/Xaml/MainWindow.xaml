@@ -35,18 +35,10 @@
           </Border>
           <TextBlock Name="TxtPoste" Margin="0,10,0,0" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Text="Détection du poste…"/>
           <TextBlock Name="TxtOs" Margin="0,2,0,0" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
-          <!-- Profil entreprise : réglages d'un client enregistrés sur la clé (profils\*.json), sans mot de passe. -->
+          <!-- Profil entreprise : sélecteur seulement (création et mise à jour : page « Profils entreprise »).
+               Réglages d'un client enregistrés sur la clé (profils\*.json), sans mot de passe. -->
           <TextBlock Style="{StaticResource Sub}" Margin="0,12,0,4" Text="Profil entreprise"/>
-          <ComboBox Name="CmbProfile" Height="28" IsEditable="True" VerticalContentAlignment="Center" ToolTip="Choisir un profil pour pré-remplir les étapes, ou saisir un nom puis Enregistrer."/>
-          <Grid Margin="0,6,0,0">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="6"/>
-              <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <Button Name="BtnProfileSave" Grid.Column="0" Content="Enregistrer" Height="28" Style="{StaticResource Secondary}"/>
-            <Button Name="BtnProfileNew" Grid.Column="2" Content="Nouveau" Height="28" Style="{StaticResource Secondary}"/>
-          </Grid>
+          <ComboBox Name="CmbProfile" Height="28" IsEditable="False" VerticalContentAlignment="Center" ToolTip="Choisir un profil pour pré-remplir les étapes. Créer ou mettre à jour un profil : page Profils entreprise."/>
           <TextBlock Name="TxtProfileHint" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0" Text="Les mots de passe ne sont jamais enregistrés."/>
           <Border Height="1" Background="#E0E0E0" Margin="0,12,0,10"/>
         </StackPanel>

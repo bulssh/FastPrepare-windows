@@ -1,7 +1,7 @@
 ﻿<#
     Parcours par étapes de la fenêtre (itération 13) : cinq étapes de saisie, le récapitulatif
-    (sixième page, seul endroit d'où l'on lance) et, à part, le catalogue des logiciels et
-    l'analyse de disque. Fonctions pures : l'interface (FastPrepare.UI) ne fait qu'afficher ce parcours.
+    (seul endroit d'où l'on lance) et, à part, les profils entreprise, le catalogue des
+    logiciels et l'analyse de disque. Fonctions pures : l'interface (FastPrepare.UI) ne fait qu'afficher ce parcours.
 #>
 
 function Test-WizardPageOnPath {
@@ -29,6 +29,7 @@ function Get-WizardPage {
         @{ Id = 'systeme'; Kind = 'Step'; Title = 'Système et réseau'; Subtitle = 'Mises à jour, réglages de Windows, lecteurs réseau et imprimantes.' }
         @{ Id = 'verifications'; Kind = 'Step'; Title = 'Vérifications'; Subtitle = 'Tester ce qui servira pendant la préparation, sans rien modifier, et corriger avant de lancer.' }
         @{ Id = 'recap'; Kind = 'Review'; Title = 'Récapitulatif'; Subtitle = 'Relire les actions prévues, puis lancer.' }
+        @{ Id = 'profils'; Kind = 'Settings'; Title = 'Profils entreprise'; Subtitle = 'Créer un profil ou mettre à jour un profil existant, enregistré sur la clé, sans mot de passe.' }
         @{ Id = 'catalogue'; Kind = 'Settings'; Title = 'Catalogue logiciels'; Subtitle = 'Logiciels proposés à l''étape Installations, enregistrés sur la clé.' }
         @{ Id = 'disque'; Kind = 'Tool'; Title = 'Analyse de disque'; Subtitle = 'Voir ce qui occupe le disque : dossiers, types de fichiers et carte des tailles. Lecture seule.' }
     )

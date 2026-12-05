@@ -1027,7 +1027,7 @@ Première fonctionnalité ajoutée après le cahier ; elle suit les recettes §1
 - **Aucun mot de passe dans un profil** (DEC27) : `ConvertTo-CompanyProfile` ne recopie que des champs connus, dont aucun n'en porte ; elle est appliquée à l'écriture **et** à la lecture (un mot de passe ajouté à la main dans un fichier n'est jamais relu). Tests dédiés.
 - **Fichiers** (`Infrastructure/Config/CompanyProfiles.ps1`) : `Get-CompanyProfileFile`, `Read-CompanyProfile`, `Save-CompanyProfile` (fichier temporaire puis remplacement, UTF-8 sans BOM). `config.json` reste écrit à la main (DEC17 inchangée) ; `Context.Paths.Profiles` = `profils\` à la racine de la clé ; `tools\Build-Usb.ps1` crée le dossier et ne le vide jamais.
 - **Application** (`CompanyProfiles.ps1`) : `Get-CompanyProfileList` (un fichier illisible est signalé et ignoré), `Import-CompanyProfile`, `Export-CompanyProfile` (refus d'un profil incohérent ; même nom = remplacement ; deux noms qui donneraient le même fichier = refus).
-- **Interface** : sélecteur « Profil entreprise » du menu latéral (liste modifiable), **Enregistrer** (l'état de la fenêtre devient le profil du nom saisi, confirmation avant remplacement) et **Nouveau** (étapes remises dans leur état de départ). Contrat des sections étendu : `ExportProfile` et `ImportProfile` (facultatifs). Les sessions d'un profil arrivent marquées « mot de passe à saisir » et Lancer reste grisé tant qu'il manque.
+- **Interface** : sélecteur « Profil entreprise » du menu latéral (liste modifiable), **Enregistrer** (l'état de la fenêtre devient le profil du nom saisi, confirmation avant remplacement) et **Nouveau** (étapes remises dans leur état de départ). *Décembre 2026 : remplacés par la page « Profils entreprise » ; le menu latéral ne fait plus que choisir.* Contrat des sections étendu : `ExportProfile` et `ImportProfile` (facultatifs). Les sessions d'un profil arrivent marquées « mot de passe à saisir » et Lancer reste grisé tant qu'il manque.
 
 **État : livrée le 2026-11-14** (branche `iteration-14`), mêmes vérifications et réserves que l'itération 13.
 
@@ -1184,6 +1184,7 @@ propriétaire du projet. Une branche par lot, chaînées dans l'ordre ci-dessous
 | D1-D3 | Sessions présentes (groupe, activée, profil) ; motif d'erreur sous chaque champ ; bouton d'ajout pleine largeur. |
 | E1 | Page « Vérifications » avant le récapitulatif : tests en lecture seule (internet, disque, winget, liens, domaine, lecteurs, imprimantes), en tâche de fond ; un résultat devient « non testé » si la saisie change ; un échec avertit sans bloquer Lancer. Test d'architecture : aucune écriture dans `Preflight.ps1`. |
 | F1 | Bandeau pendant toute l'exécution (« vous pouvez laisser le poste » après les assistants), puis rappel Lenovo après le rapport final jusqu'à la fermeture de l'outil. |
+| Ergonomie (5/12) | Une action = un bouton, toujours en bas à droite : « Vérifier et lancer » retiré du menu latéral, « Tout tester » et « Lancer » dans le pied (Register-UiPageAction), bouton d'avancement « Récapitulatif → ». Profils entreprise : le menu latéral ne fait que choisir (« Aucun profil » = réglages par défaut) ; création et mise à jour sur la page « Profils entreprise », hors parcours (complète DEC27). |
 
 ---
 

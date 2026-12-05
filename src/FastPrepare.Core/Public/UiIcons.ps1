@@ -14,6 +14,7 @@ $script:UiIconCodes = @{
     'page:systeme'       = 0xE713   # Settings
     'page:verifications' = 0xE9D9   # Diagnostic
     'page:recap'         = 0xF0B5   # ChecklistMirrored
+    'page:profils'       = 0xE821   # Work
     'page:catalogue'     = 0xE719   # Shop
     'page:disque'        = 0xEDA2   # HardDrive
     # Tuiles (identifiant de section)
@@ -34,6 +35,7 @@ $script:UiIconCodes = @{
     'system-settings'           = 0xE713   # Settings
     'network-drives'            = 0xE8CE   # MapDrive
     'printers'                  = 0xEDA5   # NetworkPrinter
+    'company-profiles'          = 0xE821   # Work
     'software-catalog-settings' = 0xE719   # Shop
     'disk-usage'                = 0xEDA2   # HardDrive
     'preflight'                 = 0xE9D9   # Diagnostic

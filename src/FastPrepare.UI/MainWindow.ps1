@@ -13,9 +13,11 @@ $script:ProgressText = $null
 # Pages affichées : identifiant → { Page, Root, Nav, Panels } ; page courante.
 $script:Pages = [ordered]@{}
 $script:CurrentPageId = $null
-# Profils entreprise : état de départ du formulaire (bouton Nouveau) ; vrai pendant que la liste est reconstruite.
+# Profils entreprise : réglages de départ (« Aucun profil ») ; vrai pendant que la liste est reconstruite ;
+# nom du profil appliqué depuis le sélecteur ($null : réglages par défaut).
 $script:DefaultProfile = $null
 $script:ProfileListUpdating = $false
+$script:AppliedProfileName = $null
 
 function Start-MainWindow {
     <# Construit et affiche la fenêtre ; rend la main à sa fermeture. #>
@@ -98,11 +100,10 @@ function New-MainWindow {
         })
     Show-WizardPage -Id (@($script:Pages.Keys)[0])
 
-    # Profils entreprise : l'état de départ sert de formulaire vierge au bouton Nouveau.
+    # Profils entreprise : l'état de départ sert de réglages par défaut (« Aucun profil » du sélecteur).
+    # Le menu latéral ne fait que choisir ; la création et la mise à jour sont sur la page « Profils entreprise ».
     $script:DefaultProfile = Get-UiProfile
     $shell.CmbProfile.Add_SelectionChanged({ Invoke-UiAction -Name 'choix du profil' -Action { Invoke-ProfileSelection } })
-    $shell.BtnProfileSave.Add_Click({ Invoke-UiAction -Name 'enregistrement du profil' -Action { Save-UiProfile } })
-    $shell.BtnProfileNew.Add_Click({ Invoke-UiAction -Name 'nouveau profil' -Action { Reset-UiProfile } })
     Invoke-UiAction -Name 'liste des profils' -Action { Update-ProfileList }
 
     # Le relevé démarre une fois la fenêtre affichée et tourne en arrière-plan : la fenêtre reste réactive.
@@ -337,78 +338,79 @@ function Set-ProfileHint {
 }
 
 function Update-ProfileList {
-    <# Relit les profils de la clé et remplit le sélecteur ; -Select : nom du profil à afficher comme choisi (sans le recharger). #>
-    param([string]$Select)
+    <#
+        Relit les profils de la clé et remplit le sélecteur : « Aucun profil » (réglages par défaut),
+        puis un élément par profil. Le profil appliqué reste affiché comme choisi (sans être rechargé).
+    #>
     $combo = $script:Shell.Controls.CmbProfile
     $script:ProfileListUpdating = $true
     try {
         $combo.Items.Clear()
+        $none = [System.Windows.Controls.ComboBoxItem]::new()
+        $none.Content = 'Aucun profil (réglages par défaut)'
+        $none.Tag = ''
+        [void]$combo.Items.Add($none)
+        $combo.SelectedItem = $none
         foreach ($entry in @(Get-CompanyProfileList -Context $script:Context)) {
             $item = [System.Windows.Controls.ComboBoxItem]::new()
             $item.Content = $entry.Name
             $item.Tag = $entry.Path
             [void]$combo.Items.Add($item)
-            if ($Select -and [string]::Equals($entry.Name, $Select, [System.StringComparison]::OrdinalIgnoreCase)) { $combo.SelectedItem = $item }
+            if ($script:AppliedProfileName -and [string]::Equals($entry.Name, $script:AppliedProfileName, [System.StringComparison]::OrdinalIgnoreCase)) { $combo.SelectedItem = $item }
         }
-        if ($Select -and -not $combo.SelectedItem) { $combo.Text = $Select }
     } finally {
         $script:ProfileListUpdating = $false
     }
 }
 
 function Invoke-ProfileSelection {
-    <# Un profil vient d'être choisi dans la liste : il pré-remplit les étapes. #>
+    <# Un profil vient d'être choisi dans le sélecteur : il pré-remplit les étapes (« Aucun profil » : réglages par défaut). #>
     if ($script:ProfileListUpdating -or $script:Running) { return }
     $item = $script:Shell.Controls.CmbProfile.SelectedItem
     if (-not $item) { return }
+    if (-not [string]$item.Tag) {
+        $script:AppliedProfileName = $null
+        Set-UiProfile -CompanyProfile $script:DefaultProfile
+        Set-ProfileHint -Text 'Réglages par défaut. Créer un profil : page Profils entreprise.'
+        return
+    }
     try {
         $companyProfile = Import-CompanyProfile -Context $script:Context -Path ([string]$item.Tag)
     } catch {
         Set-ProfileHint -Text $_.Exception.Message -IsError
         throw
     }
+    $script:AppliedProfileName = [string]$companyProfile.Name
     Set-UiProfile -CompanyProfile $companyProfile
     Set-ProfileHint -Text ('Profil « {0} » appliqué. Mots de passe à saisir.' -f $companyProfile.Name)
 }
 
 function Save-UiProfile {
-    <# Bouton Enregistrer : l'état actuel de la fenêtre devient le profil du nom saisi (confirmation avant de remplacer un profil existant). #>
-    $shell = $script:Shell.Controls
-    $name = ([string]$shell.CmbProfile.Text).Trim()
-    if (-not $name) {
-        Set-ProfileHint -Text 'Saisir un nom de profil avant d''enregistrer.' -IsError
-        return
+    <#
+        Page Profils entreprise : les réglages actuels des étapes deviennent le profil -Name.
+        Sans -Replace (création), un profil du même nom est refusé ; avec -Replace (mise à jour),
+        confirmation avant de le remplacer. Le profil enregistré devient le profil appliqué.
+        Renvoie { Name, Path }, ou $null si le technicien a renoncé. Lève une erreur lisible sinon.
+    #>
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Name, [switch]$Replace)
+    $Name = $Name.Trim()
+    if (-not $Name) { throw 'Saisir le nom de l''entreprise.' }
+    $existing = @(Get-CompanyProfileList -Context $script:Context | Where-Object { [string]::Equals($_.Name, $Name, [System.StringComparison]::OrdinalIgnoreCase) })
+    if ($existing.Count -gt 0 -and -not $Replace) {
+        throw ('Le profil « {0} » existe déjà : le choisir dans la liste, puis « Enregistrer les réglages actuels dans ce profil ».' -f $existing[0].Name)
     }
-    $existing = @(Get-CompanyProfileList -Context $script:Context | Where-Object { [string]::Equals($_.Name, $name, [System.StringComparison]::OrdinalIgnoreCase) })
-    if ($existing.Count -gt 0) {
-        $answer = [System.Windows.MessageBox]::Show(("Remplacer le profil « {0} » par les réglages actuels ?" -f $existing[0].Name), 'Profil entreprise', 'YesNo', 'Question')
-        if ($answer -ne 'Yes') { return }
-        $name = [string]$existing[0].Name
+    if ($Replace) {
+        if ($existing.Count -eq 0) { throw ('Profil « {0} » introuvable sur la clé.' -f $Name) }
+        $answer = [System.Windows.MessageBox]::Show(("Remplacer le profil « {0} » par les réglages actuels des étapes ?" -f $existing[0].Name), 'Profil entreprise', 'YesNo', 'Question')
+        if ($answer -ne 'Yes') { return $null }
+        $Name = [string]$existing[0].Name
     }
-    try {
-        $saved = Export-CompanyProfile -Context $script:Context -CompanyProfile (Get-UiProfile -Name $name)
-    } catch {
-        Set-ProfileHint -Text $_.Exception.Message -IsError
-        throw
-    }
-    Update-ProfileList -Select $saved.Name
-    Set-ProfileHint -Text ('Profil « {0} » enregistré sur la clé, sans mot de passe.' -f $saved.Name)
+    $saved = Export-CompanyProfile -Context $script:Context -CompanyProfile (Get-UiProfile -Name $Name)
+    $script:AppliedProfileName = $saved.Name
+    Update-ProfileList
+    Set-ProfileHint -Text ('Profil « {0} » appliqué. Mots de passe à saisir.' -f $saved.Name)
+    return $saved
 }
-
-function Reset-UiProfile {
-    <# Bouton Nouveau : nom vidé, étapes remises dans leur état de départ. #>
-    $combo = $script:Shell.Controls.CmbProfile
-    $script:ProfileListUpdating = $true
-    try {
-        $combo.SelectedIndex = -1
-        $combo.Text = ''
-    } finally {
-        $script:ProfileListUpdating = $false
-    }
-    Set-UiProfile -CompanyProfile $script:DefaultProfile
-    Set-ProfileHint -Text 'Formulaire remis à zéro. Saisir un nom puis Enregistrer pour créer un profil.'
-}
-
 function Start-MachineView {
     <# Lance le relevé du poste en arrière-plan ; les sections sont remplies à son retour. #>
     $work = Start-MachineSnapshot -Context $script:Context
@@ -615,8 +617,6 @@ function Set-ExecutionLock {
     $shell.PbRun.Visibility = if ($Locked) { 'Visible' } else { 'Collapsed' }
     # Aucun profil chargé ni enregistré pendant une exécution.
     $shell.CmbProfile.IsEnabled = -not $Locked
-    $shell.BtnProfileSave.IsEnabled = -not $Locked
-    $shell.BtnProfileNew.IsEnabled = -not $Locked
     $shell.BtnPageAction.IsEnabled = -not $Locked
     # Pages de saisie et catalogue figés (aucun réglage modifié pendant une exécution, DEC19) ;
     # la navigation reste libre et le récapitulatif garde le journal lisible.
