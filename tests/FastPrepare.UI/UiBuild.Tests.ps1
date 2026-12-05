@@ -151,10 +151,19 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
             Show-WizardPage -Id 'systeme'
             $script:Shell.Controls.BtnNext.Content | Should -Be 'Suivant →'
             Show-WizardPage -Id 'verifications'
-            $script:Shell.Controls.BtnNext.Content | Should -Be 'Vérifier et lancer →'
+            $script:Shell.Controls.BtnNext.Content | Should -Be 'Récapitulatif →'
+            # « Tout tester » : dans le pied, à côté de Suivant, seulement sur la page Vérifications.
+            [string]$script:Shell.Controls.BtnPageAction.Visibility | Should -Be 'Visible'
+            @($script:Shell.Controls.BtnPageAction.Content.Inlines)[-1].Text | Should -Be 'Tout tester'
+            [string]$script:Shell.Controls.BtnGo.Visibility | Should -Be 'Collapsed'
             Show-WizardPage -Id 'recap'
             [string]$script:Shell.Controls.BtnNext.Visibility | Should -Be 'Collapsed'
             [string]$script:Shell.Controls.BtnPrev.Visibility | Should -Be 'Visible'
+            [string]$script:Shell.Controls.BtnGo.Visibility | Should -Be 'Visible'
+            [string]$script:Shell.Controls.BtnPageAction.Visibility | Should -Be 'Collapsed'
+            Show-WizardPage -Id 'poste'
+            [string]$script:Shell.Controls.BtnPageAction.Visibility | Should -Be 'Collapsed'
+            [string]$script:Shell.Controls.BtnGo.Visibility | Should -Be 'Collapsed'
         }
     }
 

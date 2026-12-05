@@ -9,8 +9,8 @@
       Les pages de saisie sont construites par MainWindow.ps1 dans PageHost à partir du parcours
       (FastPrepare.Core, Get-WizardPage) ; les sections sont des fragments séparés (Xaml/Sections)
       rangés dans leur page selon leur enregistrement (SectionRegistry.ps1).
-      Le récapitulatif (PageRecap) est la seule page décrite ici : il porte le journal et le
-      seul bouton Lancer.
+      Le récapitulatif (PageRecap) est la seule page décrite ici : il porte le journal. Le seul
+      bouton Lancer est dans le pied, affiché sur le récapitulatif uniquement.
   -->
   <Grid>
     <Grid.ColumnDefinitions>
@@ -51,8 +51,8 @@
           <Border Height="1" Background="#E0E0E0" Margin="0,12,0,10"/>
         </StackPanel>
 
+        <!-- Aucun bouton d'action ici : chaque action n'a qu'un bouton, en bas à droite de la page (pied). -->
         <StackPanel DockPanel.Dock="Bottom">
-          <Button Name="BtnReview" Content="Vérifier et lancer" Height="38" FontWeight="SemiBold" Style="{StaticResource Primary}"/>
           <Border Name="BdReal" Background="{StaticResource ErrorLightBrush}" BorderBrush="{StaticResource ErrorBrush}" BorderThickness="1" CornerRadius="4" Padding="10,5" Margin="0,10,0,0" Visibility="Collapsed">
             <TextBlock Text="MODE RÉEL — le poste sera modifié" TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource ErrorBrush}" FontWeight="SemiBold" FontSize="11.5"/>
           </Border>
@@ -91,7 +91,7 @@
       </StackPanel>
 
       <Grid Name="PageHost" Grid.Row="1" Margin="24,4,24,0">
-        <!-- Récapitulatif : actions prévues, points bloquants, mémo ; journal et bouton Lancer. -->
+        <!-- Récapitulatif : actions prévues, points bloquants ; journal et avancement (Lancer est dans le pied). -->
         <Grid Name="PageRecap" Visibility="Collapsed">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
@@ -124,21 +124,23 @@
             </Grid.RowDefinitions>
             <RichTextBox Name="RtbLog" Grid.Row="0" IsReadOnly="True" Background="{StaticResource LogBackgroundBrush}" Foreground="{StaticResource LogInfoBrush}"
                          FontFamily="Consolas" FontSize="12" BorderThickness="0" Padding="6" VerticalScrollBarVisibility="Auto"/>
-            <StackPanel Grid.Row="1" Margin="0,12,0,0">
-              <Button Name="BtnGo" Content="Lancer" Height="44" FontSize="15" FontWeight="SemiBold" IsEnabled="False" Style="{StaticResource Primary}"/>
-              <ProgressBar Name="PbRun" Height="4" Margin="0,6,0,0" Minimum="0" Maximum="1" Foreground="{StaticResource AccentBrush}" Visibility="Collapsed"/>
-              <TextBlock Name="TxtGoHint" Style="{StaticResource Hint}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0" Text="Grisé : détection du poste en cours"/>
+            <StackPanel Grid.Row="1" Margin="0,8,0,0">
+              <ProgressBar Name="PbRun" Height="4" Minimum="0" Maximum="1" Foreground="{StaticResource AccentBrush}" Visibility="Collapsed"/>
             </StackPanel>
           </Grid>
         </Grid>
       </Grid>
 
-      <!-- Pied : Précédent / Suivant -->
+      <!-- Pied : seul endroit des actions de page, toujours en bas à droite. De droite à gauche :
+           Suivant (ou Lancer sur le récapitulatif), l'action de la page (ex. « Tout tester »), Précédent. -->
       <Border Grid.Row="2" Background="White" BorderBrush="#E0E0E0" BorderThickness="0,1,0,0" Padding="24,10">
         <DockPanel LastChildFill="False">
           <Button Name="BtnNext" DockPanel.Dock="Right" Content="Suivant →" Height="36" MinWidth="170" FontWeight="SemiBold" Style="{StaticResource Primary}"/>
+          <Button Name="BtnGo" DockPanel.Dock="Right" Content="Lancer" Height="36" MinWidth="170" FontWeight="SemiBold" IsEnabled="False" Visibility="Collapsed" Style="{StaticResource Primary}"/>
+          <Button Name="BtnPageAction" DockPanel.Dock="Right" Height="36" MinWidth="120" Padding="16,0" Margin="0,0,10,0" Visibility="Collapsed" Style="{StaticResource Secondary}"/>
           <Button Name="BtnPrev" DockPanel.Dock="Right" Content="← Précédent" Height="36" Width="120" Margin="0,0,10,0" Style="{StaticResource Secondary}"/>
           <TextBlock Name="TxtFootHint" DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"/>
+          <TextBlock Name="TxtGoHint" DockPanel.Dock="Left" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Visibility="Collapsed" Text="Grisé : détection du poste en cours"/>
         </DockPanel>
       </Border>
     </Grid>

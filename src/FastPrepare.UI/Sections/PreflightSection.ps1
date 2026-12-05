@@ -1,7 +1,7 @@
 ﻿<#
     Page « Vérifications » (point E1, décembre 2026) : une tuile par vérification utile à la
     sélection (FastPrepare.Application, Get-PreflightCheck), avec son état, Tester et Modifier,
-    plus « Tout tester ». Les tests tournent en arrière-plan ; un résultat dont la clé ne correspond
+    plus « Tout tester » (dans le pied). Les tests tournent en arrière-plan ; un résultat dont la clé ne correspond
     plus à la saisie redevient « non testé ». Ne bloque jamais Lancer (décision du 24/11).
 #>
 
@@ -11,7 +11,6 @@ Register-UiSection -Id 'preflight' -Number 17 -Page 'verifications' -Column Left
     $Section.State.Signature = $null
     $Section.State.Results = @{}
     $Section.State.Passwords = @{}
-    $Section.Controls.BtnTestAll.Add_Click({ Invoke-UiAction -Name 'tout tester' -Action { Start-AllPreflightTest } })
 } -Refresh {
     param($Section, $Selection)
     if (-not $script:Context) { return }
@@ -25,6 +24,9 @@ Register-UiSection -Id 'preflight' -Number 17 -Page 'verifications' -Column Left
     foreach ($key in @($Section.State.Results.Keys)) { if ($keys -notcontains $key) { $Section.State.Results.Remove($key) } }
     Update-PreflightView
 }
+
+# « Tout tester » : dans le pied de la fenêtre, en bas à droite, comme Suivant et Lancer.
+Register-UiPageAction -PageId 'verifications' -Label 'Tout tester' -IconId 'action:test' -Action { Start-AllPreflightTest }
 
 function Get-PreflightSummary {
     <# Résumé pour le récapitulatif et la confirmation de Lancer : $null si tout est vert. #>

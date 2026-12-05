@@ -55,9 +55,9 @@ Describe 'Get-WizardNextLabel' {
     It 'Suivant sur les étapes intermédiaires' {
         Get-WizardNextLabel -PageId 'poste' | Should -Be 'Suivant →'
     }
-    It 'Vérifier et lancer sur la dernière étape de saisie' {
+    It 'Récapitulatif sur la dernière étape de saisie (Vérifications)' {
         Get-WizardNextLabel -PageId 'systeme' | Should -Be 'Suivant →'
-        Get-WizardNextLabel -PageId 'verifications' | Should -Be 'Vérifier et lancer →'
+        Get-WizardNextLabel -PageId 'verifications' | Should -Be 'Récapitulatif →'
     }
     It 'aucun bouton sur le récapitulatif ni sur le catalogue' {
         Get-WizardNextLabel -PageId 'recap' | Should -BeNullOrEmpty

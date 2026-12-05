@@ -87,13 +87,29 @@ Describe 'Code de l''interface' {
         @($used | Where-Object { $names -notcontains $_ }) | Should -BeNullOrEmpty
     }
 
-    It 'la coquille porte un seul bouton Lancer, dans le récapitulatif' {
+    It 'la coquille porte un seul bouton Lancer, dans le pied (en bas à droite), pas dans le menu latéral' {
         $document = New-Object System.Xml.XmlDocument
         $document.Load((Join-Path $script:XamlRoot 'MainWindow.xaml'))
         $go = @($document.SelectNodes('//*[@Name="BtnGo"]'))
         $go.Count | Should -Be 1
-        $ancestors = @($go[0].SelectNodes('ancestor::*[@Name]') | ForEach-Object { $_.GetAttribute('Name') })
-        $ancestors | Should -Contain 'PageRecap'
+        $go[0].ParentNode.LocalName | Should -Be 'DockPanel'
+        $go[0].GetAttribute('DockPanel.Dock') | Should -Be 'Right'
+        [object]::ReferenceEquals(@($document.SelectNodes('//*[@Name="BtnNext"]'))[0].ParentNode, $go[0].ParentNode) | Should -BeTrue
+    }
+
+    It 'aucun libellé de bouton en double dans la coquille (une action = un bouton)' {
+        $document = New-Object System.Xml.XmlDocument
+        $document.Load((Join-Path $script:XamlRoot 'MainWindow.xaml'))
+        $labels = @($document.GetElementsByTagName('Button') | ForEach-Object { $_.GetAttribute('Content') } | Where-Object { $_ })
+        @($labels | Group-Object | Where-Object { $_.Count -gt 1 }) | Should -BeNullOrEmpty
+        @($document.SelectNodes('//*[@Name="BtnReview"]')).Count | Should -Be 0
+    }
+
+    It 'aucun fragment de section ne porte un bouton d''action de page (elles vont dans le pied)' {
+        foreach ($file in (Get-ChildItem -LiteralPath (Join-Path $script:XamlRoot 'Sections') -Filter '*.xaml')) {
+            $text = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8
+            $text | Should -Not -Match 'Content="Tout tester"' -Because $file.Name
+        }
     }
 }
 

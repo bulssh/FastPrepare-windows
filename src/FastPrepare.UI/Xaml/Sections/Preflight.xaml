@@ -3,10 +3,8 @@
         Style="{StaticResource Section}">
   <!-- Vérifications avant de lancer (point E1) : aucune ne modifie le poste ; un échec avertit sans bloquer Lancer. -->
   <StackPanel>
-    <DockPanel>
-      <Button Name="BtnTestAll" DockPanel.Dock="Right" Content="Tout tester" Height="32" Padding="16,0" FontWeight="SemiBold" Style="{StaticResource Primary}"/>
-      <TextBlock Style="{StaticResource H2}" Text="Vérifications avant de lancer"/>
-    </DockPanel>
+    <!-- « Tout tester » est dans le pied de la fenêtre, en bas à droite (Register-UiPageAction). -->
+    <TextBlock Style="{StaticResource H2}" Text="Vérifications avant de lancer"/>
     <TextBlock Name="TxtPreflightSummary" Style="{StaticResource Hint}" Margin="0,0,0,8"/>
     <StackPanel Name="PnlChecks"/>
     <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0"
