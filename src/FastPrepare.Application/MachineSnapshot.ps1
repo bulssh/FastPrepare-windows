@@ -45,6 +45,7 @@ function Get-MachineSnapshot {
         InventoryText       = ''
         InventoryExport     = $null
         # État BitLocker du lecteur système (lecture seule) ; inconnu tant qu'il n'est pas lu.
+        StartupApps         = @()
         BitLocker           = [pscustomobject]@{ Available = $false; ConversionStatus = $null; ProtectionStatus = $null; Reason = 'non relevé' }
     }
 
@@ -77,6 +78,12 @@ function Get-MachineSnapshot {
         }
     }
 
+    # Applications au démarrage (point C2) : tout le poste et la session ouverte.
+    Invoke-SnapshotPart -Log $log -Name 'applications au démarrage' -Action {
+        $user = Get-InteractiveUser
+        $profilePath = if ($user) { Get-UserProfilePath -Sid $user.Sid } else { $null }
+        $snapshot.StartupApps = @(Get-StartupApp -UserSid $(if ($user) { $user.Sid } else { '' }) -UserProfilePath $profilePath | Sort-Object -Property Name)
+    }
     Invoke-SnapshotPart -Log $log -Name 'liste des logiciels' -Action {
         $snapshot.Software = @(Get-InstalledSoftwareView)
         $notSilent = @($snapshot.Software | Where-Object { -not $_.Silent }).Count

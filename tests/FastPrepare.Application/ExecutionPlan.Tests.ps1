@@ -23,10 +23,10 @@
 Describe 'New-ExecutionPlan' {
     BeforeEach { $context = New-TestContext -Folder $TestDrive }
 
-    It 'sélection vide : plan vide, 18 étapes connues' {
+    It 'sélection vide : plan vide, 19 étapes connues' {
         $plan = New-ExecutionPlan -Selection (New-Selection) -Snapshot (New-TestSnapshot) -Context $context
         @($plan.Actions).Count | Should -Be 0
-        $plan.StepCount | Should -Be 18
+        $plan.StepCount | Should -Be 19
     }
 
     It 'assistants en tête (DEC39), puis le reste dans l''ordre du cahier, numérotés 1..N' {

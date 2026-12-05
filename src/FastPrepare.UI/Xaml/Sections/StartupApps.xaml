@@ -1,0 +1,12 @@
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource Section}">
+  <!-- Applications au démarrage (point C2) : cochée = désactivée comme dans le Gestionnaire des tâches. -->
+  <StackPanel>
+    <TextBlock Style="{StaticResource H2}" Text="Applications au démarrage"/>
+    <StackPanel Name="PnlStartup"/>
+    <TextBlock Name="TxtStartupNone" Style="{StaticResource Hint}" Text="Détection en cours…"/>
+    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0"
+               Text="Cocher = désactiver au démarrage, comme le Gestionnaire des tâches : rien n'est supprimé, réactivable depuis Windows."/>
+  </StackPanel>
+</Border>

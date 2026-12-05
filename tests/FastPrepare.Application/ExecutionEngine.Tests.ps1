@@ -81,7 +81,7 @@ Describe 'Plan réel de bout en bout en simulation' {
         $results = Invoke-ExecutionPlan -Plan $plan -Context $context
         @($results).Count | Should -Be 2
         $text = (Get-Lines $context).Line -join "`n"
-        $text | Should -Match '\[ETAPE 10/18 · section 9\] '
-        $text | Should -Match '\[ETAPE 12/18 · section 7\] Windows Update'
+        $text | Should -Match '\[ETAPE 10/19 · section 9\] '
+        $text | Should -Match '\[ETAPE 12/19 · section 7\] Windows Update'
     }
 }

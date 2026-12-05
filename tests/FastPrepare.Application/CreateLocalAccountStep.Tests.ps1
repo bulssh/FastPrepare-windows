@@ -71,7 +71,7 @@ Describe 'Plan — création d''une session locale' {
         $plan = New-ExecutionPlan -Selection (New-AccountSelection) -Snapshot (New-TestSnapshot) -Context $context
         [void](Invoke-ExecutionPlan -Plan $plan -Context $context)
         $text = Get-LogText $context
-        $text | Should -Match "\[ETAPE 13/18 · section 11\] Session locale : New-LocalUser 'jdupont'"
+        $text | Should -Match "\[ETAPE 13/19 · section 11\] Session locale : New-LocalUser 'jdupont'"
         $text | Should -Not -Match ([regex]::Escape($secretText))
     }
 }

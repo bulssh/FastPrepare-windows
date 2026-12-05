@@ -9,10 +9,10 @@ BeforeAll {
 }
 
 Describe 'Catalogue des étapes' {
-    It 'ordre du cahier et fonctionnalités ajoutées : 18 étapes, sans doublon' {
+    It 'ordre du cahier et fonctionnalités ajoutées : 19 étapes, sans doublon' {
         $order = @(Get-StepOrder)
-        $order.Count | Should -Be 18
-        @($order | Sort-Object -Unique).Count | Should -Be 18
+        $order.Count | Should -Be 19
+        @($order | Sort-Object -Unique).Count | Should -Be 19
     }
 
     It 'chaque étape de l''ordre est enregistrée, et réciproquement' {

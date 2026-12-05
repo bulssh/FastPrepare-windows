@@ -9,7 +9,7 @@
 #>
 
 function Get-StepOrder {
-    <# Identifiants des étapes, dans l'ordre d'exécution (rang 1 à 18). #>
+    <# Identifiants des étapes, dans l'ordre d'exécution (rang 1 à 19). #>
     [CmdletBinding()]
     [OutputType([string[]])]
     param()
@@ -31,6 +31,7 @@ function Get-StepOrder {
         'install-antivirus'         # 15. Antivirus depuis un lien (section 12)
         'map-network-drives'        # 16. Lecteurs réseau de la session ouverte (section 13)
         'add-ip-printers'           # 17. Imprimantes IP (section 14)
-        'join-domain'               # 18. Jonction au domaine, toujours en dernier (section 15)
+        'disable-startup-apps'      # 18. Applications au démarrage désactivées (point C2, DEC40)
+        'join-domain'               # 19. Jonction au domaine, toujours en dernier (section 15)
     )
 }
