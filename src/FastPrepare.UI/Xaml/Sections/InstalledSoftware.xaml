@@ -18,9 +18,8 @@
           <TextBlock Grid.Column="1" Text="Éditeur" Margin="0,6,8,6" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
           <TextBlock Grid.Column="2" Text="Silencieux" Margin="0,6,8,6" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
         </Grid>
-        <ScrollViewer MaxHeight="250" VerticalScrollBarVisibility="Auto">
-          <StackPanel Name="PnlApps"/>
-        </ScrollViewer>
+        <!-- Pas de défilement dans la tuile : c'est la page entière qui défile (petits écrans). -->
+        <StackPanel Name="PnlApps"/>
         <TextBlock Name="TxtAppsLoading" Style="{StaticResource Hint}" Margin="10,6" Text="Détection en cours…"/>
       </StackPanel>
     </Border>

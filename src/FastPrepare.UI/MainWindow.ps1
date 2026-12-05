@@ -46,6 +46,12 @@ function New-MainWindow {
     $window = $script:Shell.Root
 
     Initialize-LogView -RichTextBox $shell.RtbLog
+    # Petits écrans (14 pouces à 150 %, 1366 × 768) : fenêtre à la taille de l'écran, pied visible.
+    $workArea = [System.Windows.SystemParameters]::WorkArea
+    $layout = Get-InitialWindowLayout -WorkWidth $workArea.Width -WorkHeight $workArea.Height
+    $window.Width = $layout.Width
+    $window.Height = $layout.Height
+    if ($layout.Maximize) { $window.WindowState = [System.Windows.WindowState]::Maximized }
     $shell.BdSimu.Visibility = if ($Context.Mode -eq 'Simulation') { 'Visible' } else { 'Collapsed' }
     $shell.BdReal.Visibility = if ($Context.Mode -eq 'Real') { 'Visible' } else { 'Collapsed' }
     Set-MemoText -TextBlock $shell.TxtMemo -Reminder @($Context.Config.ManualReminders)

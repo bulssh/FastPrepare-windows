@@ -62,3 +62,16 @@ Describe 'Get-WizardNextLabel' {
         Get-WizardNextLabel -PageId 'catalogue' | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Get-InitialWindowLayout (petits écrans)' {
+    It '<Case> : <Width>×<Height>, agrandie <Maximize>' -ForEach @(
+        @{ Case = 'écran large'; WorkWidth = 1920; WorkHeight = 1032; Width = 1280; Height = 720; Maximize = $false }
+        @{ Case = '1920×1080 à 150 % (zone utile 1280×672)'; WorkWidth = 1280; WorkHeight = 672; Width = 1280; Height = 672; Maximize = $true }
+        @{ Case = '1366×768 à 100 % (zone utile 1366×728)'; WorkWidth = 1366; WorkHeight = 728; Width = 1280; Height = 720; Maximize = $true }
+    ) {
+        $layout = Get-InitialWindowLayout -WorkWidth $WorkWidth -WorkHeight $WorkHeight
+        $layout.Width | Should -Be $Width
+        $layout.Height | Should -Be $Height
+        $layout.Maximize | Should -Be $Maximize
+    }
+}

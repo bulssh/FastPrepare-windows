@@ -78,3 +78,23 @@ function Get-WizardNextLabel {
     if ($page.Kind -eq 'Review') { return 'Vérifier et lancer →' }
     return 'Suivant →'
 }
+
+function Get-InitialWindowLayout {
+    <#
+        Taille de départ de la fenêtre selon la zone de travail de l'écran (en pixels logiques,
+        barre des tâches exclue). Écran confortable : 1280 × 720 au plus. Petit écran (zone ≤ 1366
+        de large ou ≤ 768 de haut, par exemple 1920 × 1080 à 150 % ou 1366 × 768 à 100 %) : fenêtre
+        agrandie, pour que le pied (Précédent / Suivant) reste visible. Renvoie { Width, Height, Maximize }.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][double]$WorkWidth,
+        [Parameter(Mandatory)][double]$WorkHeight
+    )
+    $maximize = ($WorkWidth -le 1366 -or $WorkHeight -le 768)
+    return [pscustomobject]@{
+        Width    = [Math]::Min(1280, $WorkWidth)
+        Height   = [Math]::Min(720, $WorkHeight)
+        Maximize = $maximize
+    }
+}

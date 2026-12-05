@@ -20,6 +20,10 @@
   <SolidColorBrush x:Key="WarningLightBrush" Color="#FFF4CE"/>
   <SolidColorBrush x:Key="ErrorBrush" Color="#C42B1C"/>
   <SolidColorBrush x:Key="ErrorLightBrush" Color="#FDE7E9"/>
+  <!-- Mémo des actions manuelles (menu latéral) -->
+  <SolidColorBrush x:Key="MemoBackgroundBrush" Color="#FFF8D6"/>
+  <SolidColorBrush x:Key="MemoBorderBrush" Color="#E8C84A"/>
+  <SolidColorBrush x:Key="MemoTextBrush" Color="#3D3200"/>
 
   <!-- Pastille de connexion -->
   <SolidColorBrush x:Key="NetOkBackgroundBrush" Color="#DFF6DD"/>
