@@ -218,8 +218,8 @@ Un échec de `UiBuild.Tests.ps1` donne le fichier XAML ou la section en cause : 
 
 La fenêtre n'a pas pu être affichée pendant le développement : cette recette est le premier affichage réel.
 
-- [ ] La fenêtre s'ouvre en 1280 × 720, sans erreur dans le journal ; menu latéral : connexion, poste détecté, six entrées numérotées, « Catalogue logiciels », « Vérifier et lancer », bandeau de mode.
-- [ ] Page « Poste » affichée à l'ouverture ; « Suivant → » parcourt Nettoyage, Comptes et domaine, Installations, Système et réseau ; sur cette dernière le bouton devient « Vérifier et lancer → » ; « ← Précédent » absent sur la première page.
+- [ ] La fenêtre s'ouvre en 1280 × 720, sans erreur dans le journal ; menu latéral : connexion, poste détecté, sept entrées numérotées, « Profils entreprise », « Catalogue logiciels », « Analyse de disque », bandeau de mode ; aucun bouton d'action dans le menu.
+- [ ] Page « Poste » affichée à l'ouverture ; « Suivant → » parcourt Nettoyage, Comptes et domaine, Installations, Système et réseau ; puis Vérifications, où le bouton devient « Récapitulatif → » ; chaque bouton d'action n'existe qu'une fois, en bas à droite (« Tout tester » à côté de « Récapitulatif → », « Lancer » à la place de Suivant sur le récapitulatif) ; « ← Précédent » absent sur la première page.
 - [ ] Un clic dans le menu latéral ouvre la page correspondante ; l'entrée active est surlignée.
 - [ ] Chaque section est dans la bonne page (Poste : rappel du renommage, N/S et MAC ; Nettoyage : logiciels installés, programmes Microsoft, sessions locales ; Comptes et domaine : session à créer ; Installations : utilitaire constructeur, Office, logiciels ; Système et réseau : MàJ, paramètres système) et aucun titre ne porte de numéro.
 - [ ] Récapitulatif : résumé et liste des actions conformes aux cases cochées ; elle change si l'on revient modifier une étape. Journal lisible, bouton Lancer unique.

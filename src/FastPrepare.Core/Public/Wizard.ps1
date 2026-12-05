@@ -67,8 +67,9 @@ function Get-WizardNeighbor {
 
 function Get-WizardNextLabel {
     <#
-        Libellé du bouton d'avancement : « Suivant → », « Vérifier et lancer → » avant le
-        récapitulatif, $null quand il n'y a pas de page suivante.
+        Libellé du bouton d'avancement : « Suivant → », « Récapitulatif → » avant le récapitulatif
+        (la page Vérifications le précède : « Vérifier » prêterait à confusion), $null quand il n'y a
+        pas de page suivante.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -76,7 +77,7 @@ function Get-WizardNextLabel {
     $next = Get-WizardNeighbor -PageId $PageId -Direction Next
     if (-not $next) { return $null }
     $page = Get-WizardPage | Where-Object { $_.Id -eq $next }
-    if ($page.Kind -eq 'Review') { return 'Vérifier et lancer →' }
+    if ($page.Kind -eq 'Review') { return 'Récapitulatif →' }
     return 'Suivant →'
 }
 

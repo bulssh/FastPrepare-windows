@@ -78,7 +78,12 @@ function New-MainWindow {
     Complete-WizardPageLayout
 
     $shell.BtnGo.Add_Click({ Invoke-UiAction -Name 'Lancer' -Action { Invoke-Launch } })
-    $shell.BtnReview.Add_Click({ Invoke-UiAction -Name 'récapitulatif' -Action { Show-WizardPage -Id 'recap' } })
+    $shell.BtnPageAction.Add_Click({
+            Invoke-UiAction -Name 'action de la page' -Action {
+                $pageAction = Get-UiPageAction -PageId $script:CurrentPageId
+                if ($pageAction) { & $pageAction.Action }
+            }
+        })
     $shell.BtnNext.Add_Click({
             Invoke-UiAction -Name 'page suivante' -Action {
                 $next = Get-WizardNeighbor -PageId $script:CurrentPageId -Direction Next
@@ -210,10 +215,21 @@ function Show-WizardPage {
     if ($nextLabel) { $shell.BtnNext.Content = $nextLabel }
     $hasPrevious = [bool](Get-WizardNeighbor -PageId $Id -Direction Previous)
     $shell.BtnPrev.Visibility = if ($hasPrevious) { 'Visible' } else { 'Collapsed' }
+    # Un seul bouton par action, toujours en bas à droite : Lancer sur le récapitulatif, l'action de la page à côté de Suivant.
+    $isReview = ($page.Kind -eq 'Review')
+    $shell.BtnGo.Visibility = if ($isReview) { 'Visible' } else { 'Collapsed' }
+    $shell.TxtGoHint.Visibility = if ($isReview) { 'Visible' } else { 'Collapsed' }
+    $shell.TxtFootHint.Visibility = if ($isReview) { 'Collapsed' } else { 'Visible' }
+    $pageAction = Get-UiPageAction -PageId $Id
+    if ($pageAction) {
+        $shell.BtnPageAction.Content = Set-IconText -TextBlock ([System.Windows.Controls.TextBlock]::new()) -Glyph (Get-UiIcon -Id $pageAction.IconId) -Text $pageAction.Label
+        $shell.BtnPageAction.Visibility = 'Visible'
+    } else {
+        $shell.BtnPageAction.Visibility = 'Collapsed'
+    }
     $pathLength = @($script:Pages.Values | Where-Object { Test-WizardPageOnPath -Kind $_.Page.Kind }).Count
     $hint = 'Ces réglages sont enregistrés sur la clé, jamais sur le poste préparé.'
     if ($page.Kind -eq 'Step') { $hint = 'Étape {0} sur {1}' -f $page.Number, $pathLength }
-    elseif ($page.Kind -eq 'Review') { $hint = 'Rien n''est lancé avant le clic sur Lancer. Aucun redémarrage automatique.' }
     elseif ($page.Kind -eq 'Tool') { $hint = 'Outil en lecture seule : il ne modifie rien sur le poste, quel que soit le mode.' }
     $shell.TxtFootHint.Text = $hint
     # Le récapitulatif reflète la sélection du moment.
@@ -469,8 +485,8 @@ function Update-LaunchState {
 
     $shell.BtnGo.IsEnabled = (-not $reason)
     if ($reason) { $shell.TxtGoHint.Text = $reason }
-    elseif ($script:Context.Mode -eq 'Simulation') { $shell.TxtGoHint.Text = 'Simulation : rien ne sera modifié' }
-    else { $shell.TxtGoHint.Text = 'Aucun redémarrage automatique' }
+    elseif ($script:Context.Mode -eq 'Simulation') { $shell.TxtGoHint.Text = 'Simulation : rien ne sera modifié. Rien n''est lancé avant le clic sur Lancer.' }
+    else { $shell.TxtGoHint.Text = 'Rien n''est lancé avant le clic sur Lancer. Aucun redémarrage automatique.' }
 }
 
 function Invoke-Launch {
@@ -601,6 +617,7 @@ function Set-ExecutionLock {
     $shell.CmbProfile.IsEnabled = -not $Locked
     $shell.BtnProfileSave.IsEnabled = -not $Locked
     $shell.BtnProfileNew.IsEnabled = -not $Locked
+    $shell.BtnPageAction.IsEnabled = -not $Locked
     # Pages de saisie et catalogue figés (aucun réglage modifié pendant une exécution, DEC19) ;
     # la navigation reste libre et le récapitulatif garde le journal lisible.
     foreach ($entry in $script:Pages.Values) {

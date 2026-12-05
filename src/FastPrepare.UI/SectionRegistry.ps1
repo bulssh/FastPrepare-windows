@@ -99,3 +99,30 @@ function Invoke-UiSectionCallback {
     if (-not $callback) { return $null }
     return (& $callback $Section @Arguments)
 }
+
+$script:UiPageActions = @{}
+
+function Register-UiPageAction {
+    <#
+        Action propre à une page (ex. « Tout tester » sur la page Vérifications) : affichée dans le
+        pied de la fenêtre, en bas à droite à côté de Suivant, jamais dans la page elle-même, pour
+        que chaque action n'ait qu'un bouton et que tous les boutons d'action soient au même endroit.
+        Une seule action par page. -IconId : identifiant de Get-UiIcon (facultatif).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$PageId,
+        [Parameter(Mandatory)][string]$Label,
+        [string]$IconId,
+        [Parameter(Mandatory)][scriptblock]$Action
+    )
+    if ($script:UiPageActions.ContainsKey($PageId)) { throw "Page '$PageId' : action de page enregistrée deux fois." }
+    $script:UiPageActions[$PageId] = [pscustomobject]@{ PageId = $PageId; Label = $Label; IconId = $IconId; Action = $Action }
+}
+
+function Get-UiPageAction {
+    <# Action de la page, ou $null. #>
+    param([Parameter(Mandatory)][string]$PageId)
+    if ($script:UiPageActions.ContainsKey($PageId)) { return $script:UiPageActions[$PageId] }
+    return $null
+}
