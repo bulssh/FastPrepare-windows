@@ -1,0 +1,15 @@
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource Section}">
+  <!-- Vérifications avant de lancer (point E1) : aucune ne modifie le poste ; un échec avertit sans bloquer Lancer. -->
+  <StackPanel>
+    <DockPanel>
+      <Button Name="BtnTestAll" DockPanel.Dock="Right" Content="Tout tester" Height="32" Padding="16,0" FontWeight="SemiBold" Style="{StaticResource Primary}"/>
+      <TextBlock Style="{StaticResource H2}" Text="Vérifications avant de lancer"/>
+    </DockPanel>
+    <TextBlock Name="TxtPreflightSummary" Style="{StaticResource Hint}" Margin="0,0,0,8"/>
+    <StackPanel Name="PnlChecks"/>
+    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0"
+               Text="Aucun test ne modifie le poste. Un résultat devient « non testé » dès que la saisie concernée change. Un échec n'empêche pas de lancer : il est rappelé au récapitulatif."/>
+  </StackPanel>
+</Border>

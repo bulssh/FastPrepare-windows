@@ -127,12 +127,30 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
             }
         }
     }
+    It 'Vérifications : une tuile par vérification utile, résumé non lancé, Modifier mène à la page (E1)' {
+        InModuleScope FastPrepare.UI {
+            $section = Get-UiSection -Id 'preflight'
+            $selection = New-Selection
+            $selection.Printers.Items = @(New-IpPrinterRequest -Name 'Accueil' -Address '192.0.2.10' -InfPath 'C:\Drivers\x.inf' -DriverName 'Modèle')
+            Invoke-UiSectionCallback -Section $section -Name Refresh -Arguments @($selection) | Out-Null
+            $section.Controls.PnlChecks.Children.Count | Should -Be 3
+            Get-PreflightSummary | Should -Match '3 non lancée'
+            $section.State.Results[$section.State.Checks[-1].Key] = [pscustomobject]@{ Status = 'Error'; Lines = @([pscustomobject]@{ Level = 'ERREUR'; Text = 'injoignable' }) }
+            Update-PreflightView
+            Get-PreflightSummary | Should -Match '1 en échec, 2 non lancée'
+            $selection.Printers.Items = @(New-IpPrinterRequest -Name 'Accueil' -Address '192.0.2.11' -InfPath 'C:\Drivers\x.inf' -DriverName 'Modèle')
+            Invoke-UiSectionCallback -Section $section -Name Refresh -Arguments @($selection) | Out-Null
+            Get-PreflightSummary | Should -Match '^Vérifications : 3 non lancée'
+        }
+    }
     It 'Suivant et Précédent suivent le parcours' {
         InModuleScope FastPrepare.UI {
             Show-WizardPage -Id 'poste'
             [string]$script:Shell.Controls.BtnPrev.Visibility | Should -Be 'Collapsed'
             $script:Shell.Controls.BtnNext.Content | Should -Be 'Suivant →'
             Show-WizardPage -Id 'systeme'
+            $script:Shell.Controls.BtnNext.Content | Should -Be 'Suivant →'
+            Show-WizardPage -Id 'verifications'
             $script:Shell.Controls.BtnNext.Content | Should -Be 'Vérifier et lancer →'
             Show-WizardPage -Id 'recap'
             [string]$script:Shell.Controls.BtnNext.Visibility | Should -Be 'Collapsed'

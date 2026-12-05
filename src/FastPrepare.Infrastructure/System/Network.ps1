@@ -91,3 +91,69 @@ function Close-ConnectivityProbe {
     param([Parameter(Mandatory)]$Probe)
     if ($Probe.Client) { $Probe.Client.Dispose() }
 }
+
+# --- Sondes en lecture seule de la page Vérifications (point E1, décembre 2026) ---
+
+function Test-InternetOnce {
+    <# Une requête vers l'adresse de test de la connexion : vrai si la réponse contient le texte attendu. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Url, [Parameter(Mandatory)][string]$Expected, [int]$TimeoutSeconds = 10)
+    $probe = New-ConnectivityProbe -Url $Url -Expected $Expected -TimeoutSeconds $TimeoutSeconds
+    try {
+        Start-ConnectivityCheck -Probe $probe
+        try { [void]$probe.Task.Wait([TimeSpan]::FromSeconds($TimeoutSeconds + 1)) } catch { Write-Verbose $_.Exception.Message }
+        return ((Read-ConnectivityResult -Probe $probe) -eq 'Ok')
+    } finally {
+        Close-ConnectivityProbe -Probe $probe
+    }
+}
+
+function Resolve-HostAddress {
+    <# Adresses IP d'un nom (DNS) ; liste vide si le nom ne se résout pas. #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter(Mandatory)][string]$HostName)
+    try { return @([System.Net.Dns]::GetHostAddresses($HostName) | ForEach-Object { $_.IPAddressToString }) } catch { return @() }
+}
+
+function Test-TcpPort {
+    <# Vrai si une connexion TCP s'ouvre vers -HostName:-Port dans le délai (rien n'est envoyé). #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$HostName, [Parameter(Mandatory)][int]$Port, [int]$TimeoutMilliseconds = 3000)
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $task = $client.ConnectAsync($HostName, $Port)
+        return ($task.Wait($TimeoutMilliseconds) -and $client.Connected)
+    } catch {
+        return $false
+    } finally {
+        $client.Dispose()
+    }
+}
+
+function Test-HostPing {
+    <# Vrai si l'hôte répond au ping (ICMP) dans le délai. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$HostName, [int]$TimeoutMilliseconds = 2000)
+    $ping = New-Object System.Net.NetworkInformation.Ping
+    try { return ($ping.Send($HostName, $TimeoutMilliseconds).Status -eq [System.Net.NetworkInformation.IPStatus]::Success) } catch { return $false } finally { $ping.Dispose() }
+}
+
+function Test-SharePath {
+    <# Vrai si le partage réseau répond (Test-Path, lecture seule, avec le compte qui exécute l'outil). #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Path)
+    try { return [bool](Test-Path -LiteralPath $Path -ErrorAction Stop) } catch { return $false }
+}
+
+function Get-SystemDriveFreeSpace {
+    <# Espace libre du lecteur système, en octets. #>
+    [CmdletBinding()]
+    [OutputType([long])]
+    param([string]$Drive = $env:SystemDrive)
+    return [long](New-Object System.IO.DriveInfo($Drive)).AvailableFreeSpace
+}

@@ -12,6 +12,7 @@ $script:UiIconCodes = @{
     'page:comptes'       = 0xE716   # People
     'page:installations' = 0xE896   # Download
     'page:systeme'       = 0xE713   # Settings
+    'page:verifications' = 0xE9D9   # Diagnostic
     'page:recap'         = 0xF0B5   # ChecklistMirrored
     'page:catalogue'     = 0xE719   # Shop
     'page:disque'        = 0xEDA2   # HardDrive
@@ -35,6 +36,13 @@ $script:UiIconCodes = @{
     'printers'                  = 0xEDA5   # NetworkPrinter
     'software-catalog-settings' = 0xE719   # Shop
     'disk-usage'                = 0xEDA2   # HardDrive
+    'preflight'                 = 0xE9D9   # Diagnostic
+    'state:ok'                  = 0xF13E   # StatusCircleCheckmark
+    'state:warning'             = 0xF13C   # StatusCircleExclamation
+    'state:error'               = 0xF13D   # StatusCircleErrorX
+    'state:untested'            = 0xF142   # StatusCircleQuestionMark
+    'action:test'               = 0xE768   # Play
+    'action:edit'               = 0xE70F   # Edit
 }
 
 function Get-UiIcon {
