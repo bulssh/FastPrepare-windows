@@ -81,6 +81,11 @@
       </Grid.RowDefinitions>
 
       <StackPanel Grid.Row="0" Margin="24,16,24,8">
+        <!-- Bandeau d'exécution (point F1) : pendant toute l'exécution, puis rappel si des mises à jour
+             se poursuivent en arrière-plan (Lenovo, DEC35), jusqu'à la fermeture de l'outil. -->
+        <Border Name="BdRunBanner" Background="{StaticResource AccentLightBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="6" Padding="12,6" Margin="0,0,0,10" Visibility="Collapsed">
+          <TextBlock Name="TxtRunBanner" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+        </Border>
         <TextBlock Name="TxtPageTitle" FontSize="20" FontWeight="SemiBold"/>
         <TextBlock Name="TxtPageSub" Margin="0,2,0,0" Foreground="{StaticResource TextSecondaryBrush}"/>
       </StackPanel>

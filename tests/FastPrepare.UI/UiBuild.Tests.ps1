@@ -60,6 +60,7 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
             { Invoke-Launch } | Should -Throw '*runspace*'
             $script:Running | Should -BeFalse
             [string]$script:Shell.Controls.PbRun.Visibility | Should -Be 'Collapsed'
+            [string]$script:Shell.Controls.BdRunBanner.Visibility | Should -Be 'Collapsed'
             $script:LaunchSelection | Should -BeNullOrEmpty
         }
     }
@@ -94,6 +95,21 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
             [string]$c.TxtErrPassword.Visibility | Should -Be 'Visible'
             $c.TxtNewName.Text = ''
             Update-NewLocalAccountView
+        }
+    }
+    It 'bandeau d''exécution : pendant l''exécution, rappel si une mise à jour continue en arrière-plan, masqué sinon (F1)' {
+        InModuleScope FastPrepare.UI {
+            $shell = $script:Shell.Controls
+            Set-ExecutionLock -Locked $true
+            Set-RunProgress -Current 2 -Total 5 -Label 'Windows Update : recherche'
+            [string]$shell.BdRunBanner.Visibility | Should -Be 'Visible'
+            $shell.TxtRunBanner.Text | Should -Match 'Application des correctifs en cours — action 2 / 5 : Windows Update'
+            Set-ExecutionLock -Locked $false
+            Complete-RunBanner -Result @([pscustomobject]@{ Outcome = 'Succeeded' }, [pscustomobject]@{ Outcome = 'Launched' })
+            [string]$shell.BdRunBanner.Visibility | Should -Be 'Visible'
+            $shell.TxtRunBanner.Text | Should -Match 'encore en cours en arrière-plan'
+            Complete-RunBanner -Result @([pscustomobject]@{ Outcome = 'Succeeded' })
+            [string]$shell.BdRunBanner.Visibility | Should -Be 'Collapsed'
         }
     }
     It 'Suivant et Précédent suivent le parcours' {
