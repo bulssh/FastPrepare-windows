@@ -488,16 +488,19 @@ function Invoke-Launch {
 
         Set-ExecutionLock -Locked $true
         $locked = $true
+        Set-RunBanner -Text 'Application des correctifs en cours — démarrage de l''exécution'
         $work = Start-ExecutionPlan -Plan $plan -Context $context
         Register-UiBackgroundWork -Work $work -OnCompleted {
             param($result)
             Complete-Launch
             Set-ExecutionLock -Locked $false
+            Complete-RunBanner -Result @($result)
         } -OnFailed {
             param($message)
             Write-RunLog -Log $script:Context.Log -Level ERREUR -Message "Exécution interrompue : $message"
             Complete-Launch
             Set-ExecutionLock -Locked $false
+            Complete-RunBanner -Result @()
         }
         $started = $true
     } finally {
@@ -505,7 +508,7 @@ function Invoke-Launch {
         # au technicien (audit BUG-010).
         if (-not $started) {
             Complete-Launch
-            if ($locked) { Set-ExecutionLock -Locked $false }
+            if ($locked) { Set-ExecutionLock -Locked $false; Set-RunBanner -Text '' }
         }
     }
 }
@@ -541,6 +544,35 @@ function Set-RunProgress {
     $short = if ($Label.Length -gt 70) { $Label.Substring(0, 67) + '…' } else { $Label }
     $script:ProgressText = 'Action {0} / {1} : {2}' -f $Current, $Total, $short
     $shell.TxtGoHint.Text = $script:ProgressText
+    Set-RunBanner -Text ('Application des correctifs en cours — action {0} / {1} : {2}' -f $Current, $Total, $short)
+}
+
+function Set-RunBanner {
+    <# Bandeau d'exécution (point F1) : texte et style ; -Text vide = bandeau masqué. -Reminder : style d'avertissement. #>
+    param([AllowEmptyString()][string]$Text, [switch]$Reminder)
+    $shell = $script:Shell.Controls
+    if (-not $Text) { $shell.BdRunBanner.Visibility = 'Collapsed'; return }
+    $shell.TxtRunBanner.Text = $Text
+    $background = if ($Reminder) { 'WarningLightBrush' } else { 'AccentLightBrush' }
+    $foreground = if ($Reminder) { 'WarningBrush' } else { 'AccentBrush' }
+    $shell.BdRunBanner.Background = Get-ThemeResource -Key $background
+    $shell.BdRunBanner.BorderBrush = Get-ThemeResource -Key $foreground
+    $shell.TxtRunBanner.Foreground = Get-ThemeResource -Key $foreground
+    $shell.BdRunBanner.Visibility = 'Visible'
+}
+
+function Complete-RunBanner {
+    <#
+        Fin d'exécution : bandeau masqué, sauf si une action a été « lancée » sans suivi de fin
+        (mises à jour Lenovo, DEC35) : rappel jusqu'à la fermeture de l'outil.
+    #>
+    param([AllowEmptyCollection()][object[]]$Result = @())
+    $launched = @($Result | Where-Object { $_ -and $_.PSObject.Properties['Outcome'] -and $_.Outcome -eq 'Launched' })
+    if ($launched.Count -gt 0) {
+        Set-RunBanner -Reminder -Text 'Mises à jour constructeur peut-être encore en cours en arrière-plan : attendre leur fin (Commercial Vantage › Mise à jour du système) avant le redémarrage final.'
+    } else {
+        Set-RunBanner -Text ''
+    }
 }
 
 function Set-ExecutionLock {
