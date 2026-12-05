@@ -1156,7 +1156,13 @@ Lot 3 (sécurité, décisions du propriétaire du projet) :
 | SEC-004 | Éditeurs attendus par type d'agent ; éditeur hors liste lancé avec un avertissement (DEC37). |
 | SEC-002 | Outil constructeur cherché d'abord dans ses dossiers d'installation, signature de l'éditeur attendu vérifiée avant chaque mise à jour (DEC38). |
 | SEC-001 | Plus de repli `cmd.exe /c` ; entrées HKCU désinstallées fenêtre affichée (DEC36). |
----
+
+### Préparations réelles de décembre 2026 — lot A-1
+
+Deux préparations réelles sur postes Lenovo (journaux hors dépôt) : faux échecs à l'étape 5
+(logiciels déjà retirés par Office, Teams, OneDrive ou un autre désinstalleur), entrée orpheline,
+msiexec 1605 suivi d'une attente inutile, assistants mêlés aux désinstallations silencieuses.
+Correction : DEC39.---
 
 ## 10. Recettes d'extension — ajouter une fonctionnalité
 
@@ -1256,7 +1262,7 @@ Une règle qui change le **contrat** (format du journal, ordre d'exécution du c
 | DEC36 | Désinstallations : commande illisible, logiciel installé pour une seule session (audit SEC-001). | **Plus de repli `cmd.exe /c`** : une `UninstallString` que `Split-CommandLine` ne sait pas découper n'est pas lancée (action en échec, « à désinstaller à la main depuis Paramètres › Applications »). **Entrée HKCU** (commande modifiable sans droits d'administrateur) : jamais lancée en silence, mais fenêtre affichée comme un assistant, avec un `ATTN` qui le précise ; méthode affichée « …, installé pour une seule session » (décision du propriétaire du projet). |
 | DEC37 | Agents RMM et antivirus : quel éditeur accepter (audit SEC-004) ? | **Liste d'éditeurs attendus dans `config.json`** (`Agents.Rmm.ExpectedSigners`, `Agents.Antivirus.ExpectedSigners`, comparés au sujet du certificat). La signature doit toujours être valide ; un éditeur hors liste est **lancé quand même avec un `ATTN`** qui le cite (décision du propriétaire du projet). Noms de départ (NinjaOne, NinjaRMM, Datto, Kaseya ; Bitdefender, ESET) à confirmer sur de vrais installateurs. Le lien et le nom de fichier, qui peuvent porter le jeton du client, ne sont jamais écrits en entier (audit SEC-003) : `Format-SafeUrl` (serveur seulement), `Format-SafeFileName` (crochets et longues suites masqués), `Invoke-ExternalProcess -DisplayName`, `Save-RemoteFile -DisplayUrl`, erreurs filtrées. |
 | DEC38 | Outil constructeur lancé pour la mise à jour (audit SEC-002) : comment être sûr du binaire ? | Recherche dans les dossiers d'installation (Program Files, `C:\SWSetup`) **avant** le PATH ; **signature valide de l'éditeur attendu** (`Utilities.<clé>.Update.ExpectedSigner` : Dell, HP Inc, Lenovo, Fujitsu) vérifiée juste avant le lancement, sinon l'outil n'est pas lancé (action en échec). Noms à confirmer aux premières préparations sur de vrais postes. || DEC32 | Office : comment garantir la suppression et l'installation ? | **Contrôle après coup et RemoveMSI au bon endroit.** Microsoft ne documente `RemoveMSI` que dans un XML d'**installation** : quand Office MSI est à retirer et qu'une installation d'Office est prévue, le retrait est confié à l'XML d'installation (étape 7) ; sinon, l'XML de suppression le porte seul. Après l'ODT de suppression, l'outil relit le poste : Click-to-Run encore présent → étape en **échec** (produits cités) ; MSI encore inscrit → `ATTN` (retrait achevé au redémarrage final, ou à faire dans Paramètres › Applications). L'XML d'installation ajoute la langue de repli `en-us` à `MatchOS`. Vérifié par les tests seulement ; le retrait MSI n'a pas pu être essayé faute de support Office MSI. |
-
+| DEC39 | Désinstallations : faux échecs en cascade, entrées orphelines, assistants qui retiennent le technicien (préparations réelles de décembre 2026). | **Relecture juste avant chaque désinstallation** : entrée disparue = « déjà désinstallé par une action précédente » (réussi). **Résultat « à vérifier »** (`Review`, compté à part au rapport final, ni réussi ni échec), sans attente de 2 min, pour une entrée orpheline (programme de désinstallation introuvable) ou un msiexec 1605 dont l'entrée reste (installé pour un autre utilisateur). **Une seule action par logiciel** : les entrées que retire la tuile Applications Microsoft (Office Click-to-Run et MSI, Teams classique et Machine-Wide, OneDrive ; `Get-SoftwareManagedBy`) restent visibles dans la liste, mais ne s'y cochent pas. **Assistants en tête de toute l'exécution** (rang affiché : étape 5), puis « vous pouvez laisser le poste » au journal. Décisions du propriétaire du projet. |
 **Questions ouvertes** (à trancher avec le cahier des charges avant l'itération concernée) :
 
 | # | Question | Itération |

@@ -154,6 +154,30 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
         }
     }
 
+    It 'logiciel retiré par la tuile Applications Microsoft : visible, non cochable, ni par « Tout cocher »' {
+        InModuleScope FastPrepare.UI -Parameters @{ Snapshot = $script:BuildSnapshot } {
+            param($Snapshot)
+            $snapshot = $Snapshot.PSObject.Copy()
+            $snapshot.Software = @(
+                [pscustomobject]@{ Name = 'Microsoft 365 Apps for business - fr-fr'; Version = '16'; Publisher = 'Microsoft Corporation'; Silent = $false; Method = 'Assistant'; Command = 'OfficeClickToRun.exe'; UserScope = $false; ManagedBy = 'Office Click-to-Run' }
+                [pscustomobject]@{ Name = 'Logiciel d''exemple'; Version = '1'; Publisher = 'Exemple'; Silent = $true; Method = 'MSI'; Command = 'msiexec.exe /x {11111111-2222-3333-4444-555555555555}'; UserScope = $false; ManagedBy = $null }
+            )
+            Complete-MachineView -Snapshot $snapshot
+            $section = Get-UiSection -Id 'installed-software'
+            $checks = $section.State.Checks.ToArray()
+            $checks.Count | Should -Be 2
+            $checks[0].IsEnabled | Should -BeFalse
+            $section.Controls.ChkAllApps.IsChecked = $true
+            $section.Controls.ChkAllApps.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+            $checks[0].IsChecked | Should -BeFalse
+            $checks[1].IsChecked | Should -BeTrue
+            $selection = New-Selection
+            Invoke-UiSectionCallback -Section $section -Name GetSelection -Arguments @($selection) | Out-Null
+            @($selection.Software.Items).Name | Should -Be @('Logiciel d''exemple')
+            Complete-MachineView -Snapshot $Snapshot
+        }
+    }
+
     AfterAll {
         if ($script:OnWindows) {
             InModuleScope FastPrepare.UI {

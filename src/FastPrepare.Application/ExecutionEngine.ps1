@@ -10,7 +10,8 @@ function Invoke-ExecutionPlan {
         -StepCatalog : table Id → étape (par défaut le catalogue du module ; injectable pour les tests).
         Renvoie les résultats { Action, Outcome, Error, RebootRequired, Duration }.
         Outcome : 'Simulated', 'Succeeded', 'Launched' (lancé, se poursuit en arrière-plan, fin non
-        vérifiée : DEC35), 'Failed' ou 'Skipped' (étape pas encore disponible en
+        vérifiée : DEC35), 'Review' (à vérifier : entrée orpheline…, motif dans Error), 'Failed' ou
+        'Skipped' (étape pas encore disponible en
         mode réel : signalée, jamais exécutée à moitié).
     #>
     [CmdletBinding()]
@@ -30,6 +31,7 @@ function Invoke-ExecutionPlan {
     foreach ($warning in @($Plan.Warnings)) { Write-RunLog -Log $log -Level ATTN -Message $warning }
 
     $results = New-Object System.Collections.Generic.List[object]
+    $lastInteractive = (@($actions | Where-Object { $_.Interactive } | ForEach-Object { [int]$_.Index }) + 0 | Measure-Object -Maximum).Maximum
     foreach ($action in $actions) {
         $prefix = Format-ActionPrefix -Action $action -StepCount $Plan.StepCount
         Publish-RunProgress -Log $log -Current $action.Index -Total $actions.Count -Label $action.Label
@@ -54,7 +56,13 @@ function Invoke-ExecutionPlan {
                     $output = @(& $step.Invoke $action $Context)
                     $result.RebootRequired = [bool](@($output | Where-Object { $_ -and $_.PSObject.Properties['RebootRequired'] -and $_.RebootRequired }).Count)
                     $launched = [bool](@($output | Where-Object { $_ -and $_.PSObject.Properties['Launched'] -and $_.Launched }).Count)
-                    if ($launched) {
+                    $review = @($output | Where-Object { $_ -and $_.PSObject.Properties['Review'] -and $_.Review } | ForEach-Object { [string]$_.Review })
+                    if ($review.Count -gt 0) {
+                        # Ni réussi ni échoué : à vérifier par le technicien (entrée orpheline… ; décision du 04/12).
+                        $result.Outcome = 'Review'
+                        $result.Error = $review -join ' ; '
+                        Write-RunLog -Log $log -Level ATTN -Message ('{0}à vérifier : {1}' -f $prefix, $result.Error)
+                    } elseif ($launched) {
                         # Lancé, se poursuit en arrière-plan : fin non vérifiable par l'outil (DEC35).
                         $result.Outcome = 'Launched'
                         Write-RunLog -Log $log -Level ATTN -Message ('{0}lancé ({1:N0} s), se poursuit en arrière-plan : fin non vérifiée par l''outil' -f $prefix, ((Get-Date) - $started).TotalSeconds)
@@ -73,6 +81,10 @@ function Invoke-ExecutionPlan {
         }
         $result.Duration = (Get-Date) - $started
         $results.Add($result)
+        # Dernière action à suivre à l'écran passée (DEC39) : le technicien peut partir.
+        if ($action.Interactive -and $action.Index -eq $lastInteractive -and $action.Index -lt $actions.Count) {
+            Write-RunLog -Log $log -Level ATTN -Message ('Actions à suivre à l''écran terminées : vous pouvez laisser le poste ({0} action(s) restante(s), sans intervention).' -f ($actions.Count - $action.Index))
+        }
     }
 
     Write-FinalReport -Plan $Plan -Result $results.ToArray() -Context $Context

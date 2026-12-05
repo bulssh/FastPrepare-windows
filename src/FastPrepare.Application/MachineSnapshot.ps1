@@ -116,6 +116,8 @@ function Get-InstalledSoftwareView {
             Method     = $method
             Command    = $strategy.Command
             UserScope  = [bool]$userScope
+            # Retiré par une case de la tuile « Applications Microsoft » : visible, jamais coché ici.
+            ManagedBy  = Get-SoftwareManagedBy -Name ([string]$entry.DisplayName) -Command ([string]$entry.UninstallString)
         }
     }
     return @($items | Sort-Object -Property Name)

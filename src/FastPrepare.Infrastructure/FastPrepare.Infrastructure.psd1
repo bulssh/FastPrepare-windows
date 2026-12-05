@@ -79,6 +79,7 @@
         'Uninstall-MsiProduct',
         'Invoke-UninstallCommand',
         'Wait-UninstallEntryRemoval',
+        'Test-UninstallEntryPresent',
         'Get-WingetPackageVersion',
         'ConvertFrom-WingetShowOutput',
         'Get-DotNetDesktopRuntimeVersion',
