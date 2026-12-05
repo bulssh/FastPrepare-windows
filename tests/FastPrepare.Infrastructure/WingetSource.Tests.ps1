@@ -186,3 +186,56 @@ Describe 'Test-WingetSource' {
         (Test-WingetSource).Ready | Should -BeFalse
     }
 }
+
+Describe 'Install-WingetPackage : codes en clair, sortie au journal, nouvel essai si passager (A-5)' {
+    BeforeEach {
+        Mock @m Get-Command { [pscustomobject]@{ Source = 'C:\winget.exe' } } -ParameterFilter { $Name -eq 'winget.exe' }
+        Mock @m Start-Sleep { }
+        $log = New-RunLog -Folder (Join-Path $TestDrive 'logs') -FallbackFolder (Join-Path $TestDrive 'repli') -HostName 'PC-TEST' -Stamp ([guid]::NewGuid().ToString('N'))
+        function New-WingetFailure([int]$Code, [string]$Output) {
+            $exception = New-Object System.InvalidOperationException(('« winget.exe » : code de sortie {0}' -f $Code))
+            $exception.Data['ExitCode'] = $Code
+            $exception.Data['Output'] = $Output
+            return $exception
+        }
+    }
+
+    It 'sens du code winget transmis au lanceur (table officielle)' {
+        Mock @m Invoke-ExternalProcess { [pscustomobject]@{ ExitCode = 0; RebootRequired = $false; Output = '' } }
+        [void](Install-WingetPackage -Id 'Exemple.Paquet' -Source 'winget' -Log $log)
+        Should -Invoke @m Invoke-ExternalProcess -Times 1 -ParameterFilter { $ExitCodeMessage[-1978335226] -match 'ShellExecute' -and $CaptureOutput }
+    }
+
+    It 'installateur occupé (1618 cité par winget) : un seul nouvel essai, réussi' {
+        $script:attempts = 0
+        $failure = New-WingetFailure -Code -1978335226 -Output "Démarrage de l'installation du package...`r`n█████▒▒▒ 50%`r`nÉchec du programme d'installation avec le code de sortie : 1618"
+        Mock @m Invoke-ExternalProcess {
+            $script:attempts++
+            if ($script:attempts -eq 1) { throw $failure }
+            [pscustomobject]@{ ExitCode = 0; RebootRequired = $false; Output = '' }
+        }
+        [void](Install-WingetPackage -Id 'Exemple.Paquet' -Source 'winget' -Log $log)
+        $script:attempts | Should -Be 2
+        Should -Invoke @m Start-Sleep -Times 1
+        $entries = @(Receive-RunLogEntry -Log $log)
+        ($entries | Where-Object Level -EQ 'ATTN').Line -join "`n" | Should -Match 'échec passager.*code de l''installateur : 1618.*nouvel essai'
+        $text = [System.IO.File]::ReadAllText($log.FilePath)
+        $text | Should -Match 'winget : Échec du programme d''installation avec le code de sortie : 1618'
+        $text | Should -Not -Match '█'
+    }
+
+    It 'échec non passager : pas de nouvel essai, code de l''installateur dans l''erreur' {
+        $failure = New-WingetFailure -Code -1978335226 -Output 'Installer failed with exit code: 1603'
+        Mock @m Invoke-ExternalProcess { throw $failure }
+        { Install-WingetPackage -Id 'Exemple.Paquet' -Source 'winget' -Log $log } | Should -Throw '*code de sortie -1978335226*code de l''installateur : 1603*'
+        Should -Invoke @m Invoke-ExternalProcess -Times 1
+        Should -Invoke @m Start-Sleep -Times 0
+    }
+
+    It 'échec passager deux fois : erreur après un seul nouvel essai' {
+        $failure = New-WingetFailure -Code -1978335224 -Output ''
+        Mock @m Invoke-ExternalProcess { throw $failure }
+        { Install-WingetPackage -Id 'Exemple.Paquet' -Source 'winget' -Log $log } | Should -Throw '*-1978335224*'
+        Should -Invoke @m Invoke-ExternalProcess -Times 2
+    }
+}
