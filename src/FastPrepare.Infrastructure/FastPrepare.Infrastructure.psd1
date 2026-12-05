@@ -81,6 +81,8 @@
         'Invoke-UninstallCommand',
         'Wait-UninstallEntryRemoval',
         'Test-UninstallEntryPresent',
+        'Test-UninstallEntryVisible',
+        'Resolve-IndirectString',
         'Get-WingetPackageVersion',
         'ConvertFrom-WingetShowOutput',
         'Get-DotNetDesktopRuntimeVersion',

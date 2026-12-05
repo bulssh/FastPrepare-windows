@@ -3,10 +3,12 @@
     la stratégie de désinstallation est choisie par FastPrepare.Core (Resolve-UninstallStrategy).
 #>
 
+# Les mêmes clés que « Programmes et fonctionnalités » : machine 64 et 32 bits, utilisateur 64 et 32 bits.
 $script:UninstallRegistryPaths = @(
     'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
     'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
-    'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKCU:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
 )
 
 # La signature « Nullsoft » figure dans l'en-tête de l'exécutable NSIS : inutile de lire le fichier entier.
@@ -14,8 +16,11 @@ $script:NsisProbeBytes = 512KB
 
 function Get-UninstallEntry {
     <#
-        Entrées de désinstallation visibles par l'utilisateur, dédoublonnées par nom + version :
-        sans composants système, mises à jour, correctifs ni sous-composants.
+        Entrées de désinstallation affichées par « Programmes et fonctionnalités » : un nom affiché,
+        une commande de désinstallation (ou une inscription Windows Installer), sans composants
+        système, mises à jour, correctifs ni sous-composants. Dédoublonnées par nom + version + portée
+        (poste ou utilisateur) : une même application inscrite pour le poste et pour l'utilisateur
+        reste deux lignes, comme dans Windows (point C1, décembre 2026).
     #>
     [CmdletBinding()]
     param()
@@ -23,16 +28,56 @@ function Get-UninstallEntry {
     $seen = @{}
     $entries = New-Object System.Collections.Generic.List[object]
     foreach ($entry in (Get-ItemProperty -Path $script:UninstallRegistryPaths -ErrorAction SilentlyContinue)) {
-        if (-not $entry.DisplayName) { continue }
-        if ($entry.SystemComponent -eq 1) { continue }
-        if ($entry.ParentKeyName -or $entry.ParentDisplayName) { continue }
-        if ($entry.ReleaseType -match 'Update|Hotfix') { continue }
-        $key = '{0}|{1}' -f $entry.DisplayName, $entry.DisplayVersion
+        # Nom localisé (« @C:\Windows\System32\mstsc.exe,-4000 ») : Windows l'affiche à la place de
+        # DisplayName, ou à défaut de DisplayName (Connexion Bureau à distance sous Windows 11).
+        if ($entry.PSObject.Properties['DisplayName_Localized'] -and $entry.DisplayName_Localized) {
+            $localized = Resolve-IndirectString -Value ([string]$entry.DisplayName_Localized)
+            if ($localized) { $entry | Add-Member -NotePropertyName DisplayName -NotePropertyValue $localized -Force }
+        }
+        if (-not (Test-UninstallEntryVisible -Entry $entry)) { continue }
+        $scope = if ([string]$entry.PSPath -match 'HKEY_CURRENT_USER') { 'utilisateur' } else { 'poste' }
+        $key = '{0}|{1}|{2}' -f $entry.DisplayName, $entry.DisplayVersion, $scope
         if ($seen.ContainsKey($key)) { continue }
         $seen[$key] = $true
         $entries.Add($entry)
     }
     return $entries.ToArray()
+}
+
+function Resolve-IndirectString {
+    <#
+        Texte d'une ressource indirecte « @fichier,-id » (SHLoadIndirectString de shlwapi.dll, la
+        fonction qu'utilise Windows). Valeur directe rendue telle quelle ; $null si illisible.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyString()][string]$Value)
+    if (-not $Value.StartsWith('@')) { return $Value }
+    if (-not ('FastPrepare.IndirectString' -as [type])) {
+        Add-Type -Namespace FastPrepare -Name IndirectString -MemberDefinition @'
+[DllImport("shlwapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+public static extern int SHLoadIndirectString(string pszSource, System.Text.StringBuilder pszOutBuf, int cchOutBuf, System.IntPtr ppvReserved);
+'@
+    }
+    $buffer = New-Object System.Text.StringBuilder 1024
+    $hr = [FastPrepare.IndirectString]::SHLoadIndirectString([Environment]::ExpandEnvironmentVariables($Value), $buffer, $buffer.Capacity, [IntPtr]::Zero)
+    if ($hr -ne 0) { return $null }
+    return $buffer.ToString()
+}
+
+function Test-UninstallEntryVisible {
+    <# Mêmes filtres que « Programmes et fonctionnalités » pour une entrée de la clé Uninstall. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)]$Entry)
+    $read = { param($name) if ($Entry.PSObject.Properties[$name]) { $Entry.$name } else { $null } }
+    if (-not [string](& $read 'DisplayName')) { return $false }
+    if ([string](& $read 'SystemComponent') -eq '1') { return $false }
+    if ((& $read 'ParentKeyName') -or (& $read 'ParentDisplayName')) { return $false }
+    if ([string](& $read 'ReleaseType') -match 'Update|Hotfix') { return $false }
+    # Sans commande de désinstallation, Windows ne l'affiche pas (sauf produit Windows Installer).
+    if (-not [string](& $read 'UninstallString') -and [string](& $read 'WindowsInstaller') -ne '1') { return $false }
+    return $true
 }
 
 function Get-ExecutableProbe {
