@@ -37,10 +37,11 @@ $script:UiIconCodes = @{
     'software-catalog-settings' = 0xE719   # Shop
     'disk-usage'                = 0xEDA2   # HardDrive
     'preflight'                 = 0xE9D9   # Diagnostic
-    'state:ok'                  = 0xF13E   # StatusCircleCheckmark
-    'state:warning'             = 0xF13C   # StatusCircleExclamation
-    'state:error'               = 0xF13D   # StatusCircleErrorX
-    'state:untested'            = 0xF142   # StatusCircleQuestionMark
+    # États : glyphes autonomes (les StatusCircle* sont des pièces à superposer, illisibles seules).
+    'state:ok'                  = 0xE73E   # CheckMark
+    'state:warning'             = 0xE7BA   # Warning
+    'state:error'               = 0xEA39   # ErrorBadge
+    'state:untested'            = 0xE946   # Info
     'action:test'               = 0xE768   # Play
     'action:edit'               = 0xE70F   # Edit
 }
