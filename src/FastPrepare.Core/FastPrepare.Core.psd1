@@ -7,6 +7,8 @@
     PowerShellVersion = '5.1'
     FunctionsToExport = @(
         'Test-DefaultComputerName',
+        'Test-ComputerNameConvention',
+        'Format-BitLockerState',
         'Resolve-LinkInstaller',
         'Format-LinkInstallerCommand',
         'Format-SafeUrl',

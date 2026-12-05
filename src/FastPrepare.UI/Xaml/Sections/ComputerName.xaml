@@ -3,13 +3,24 @@
         Style="{StaticResource Section}">
   <StackPanel>
     <TextBlock Style="{StaticResource H2}" Text="Rappel : renommage du poste"/>
-    <StackPanel Orientation="Horizontal">
+    <WrapPanel>
       <TextBlock Text="Nom actuel" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0,0,12,0"/>
       <TextBlock Name="TxtComputerName" FontFamily="Consolas" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="Détection en cours…"/>
       <Border Name="BdDefaultName" Background="{StaticResource WarningLightBrush}" CornerRadius="9" Padding="8,1" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
         <TextBlock Text="Nom par défaut de Windows" FontSize="11.5" Foreground="{StaticResource WarningBrush}"/>
       </Border>
-    </StackPanel>
+      <!-- Convention de nommage du client (config.json, ComputerName.Pattern) : vert conforme, orange sinon. -->
+      <Border Name="BdConvention" CornerRadius="9" Padding="8,1" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+        <TextBlock Name="TxtConvention" FontSize="11.5"/>
+      </Border>
+    </WrapPanel>
     <TextBlock Name="TxtComputerNameHint" Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+    <!-- Chiffrement BitLocker du lecteur système : lecture seule, aucune action (à faire à la main). -->
+    <WrapPanel Margin="0,12,0,0">
+      <TextBlock Text="BitLocker" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+      <Border Name="BdBitLocker" CornerRadius="9" Padding="8,1" VerticalAlignment="Center" Background="{StaticResource BorderSubtleBrush}">
+        <TextBlock Name="TxtBitLocker" FontSize="11.5" Text="Détection en cours…"/>
+      </Border>
+    </WrapPanel>
   </StackPanel>
 </Border>

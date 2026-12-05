@@ -43,6 +43,7 @@ function New-TestSnapshot {
         SuggestedUtilityKey = 'dell'
         InventoryText       = 'N/S SN0000TEST'
         InventoryExport     = $export
+        BitLocker           = [pscustomobject]@{ Available = $true; ConversionStatus = 0; ProtectionStatus = 0; Reason = $null }
     }
 }
 

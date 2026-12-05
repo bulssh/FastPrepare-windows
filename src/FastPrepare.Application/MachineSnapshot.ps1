@@ -44,11 +44,19 @@ function Get-MachineSnapshot {
         SuggestedUtilityKey = $null
         InventoryText       = ''
         InventoryExport     = $null
+        # État BitLocker du lecteur système (lecture seule) ; inconnu tant qu'il n'est pas lu.
+        BitLocker           = [pscustomobject]@{ Available = $false; ConversionStatus = $null; ProtectionStatus = $null; Reason = 'non relevé' }
     }
 
     Invoke-SnapshotPart -Log $log -Name 'identification du poste' -Action {
         $snapshot.Identity = Get-MachineIdentity
         Write-RunLog -Log $log -Message ('Poste : {0} {1}, N/S {2}' -f $snapshot.Identity.Manufacturer, $snapshot.Identity.Model, $snapshot.Identity.Serial)
+    }
+
+    Invoke-SnapshotPart -Log $log -Name 'état BitLocker' -Action {
+        $snapshot.BitLocker = Get-BitLockerState
+        $bitLocker = Format-BitLockerState -Available $snapshot.BitLocker.Available -ConversionStatus $snapshot.BitLocker.ConversionStatus -ProtectionStatus $snapshot.BitLocker.ProtectionStatus -Reason $snapshot.BitLocker.Reason
+        Write-RunLog -Log $log -Message ('BitLocker (lecteur système) : {0}' -f $bitLocker.Text)
     }
 
     Invoke-SnapshotPart -Log $log -Name 'détection de winget' -Action {
