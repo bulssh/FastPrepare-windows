@@ -53,7 +53,7 @@ Describe 'Étape 7 en mode réel — Office via ODT' {
 
     It 'retrait MSI confié à l''installation, MSI encore inscrit : action en échec, redémarrage gardé (audit BUG-023)' {
         Mock @m Get-OfficeClickToRunProduct { @('O365BusinessRetail') }
-        Mock @m Get-InstalledOfficeKind { [pscustomobject]@{ ClickToRun = $true; Msi = $true } }
+        Mock @m Get-InstalledOfficeKind { [pscustomobject]@{ ClickToRun = $true; Msi = $true; MsiProducts = @([pscustomobject]@{ DisplayName = 'Microsoft Office Professionnel Plus 2016'; ProductCode = '{90160000-0011-0000-0000-0000000FF1CE}' }) } }
         $context = New-TestContext -Folder $TestDrive -Mode Real
         $selection = New-Selection
         $selection.MicrosoftApps.OfficeMsi = $true
@@ -61,15 +61,17 @@ Describe 'Étape 7 en mode réel — Office via ODT' {
         $results = @(Invoke-ExecutionPlan -Plan (New-ExecutionPlan -Selection $selection -Snapshot (New-TestSnapshot) -Context $context) -Context $context)
         $results.Count | Should -Be 1
         $results[0].Outcome | Should -Be 'Failed'
-        $results[0].Error | Should -Match 'O365BusinessRetail installé, mais Office MSI encore inscrit'
+        $results[0].Error | Should -Match 'O365BusinessRetail installé, mais Office MSI encore inscrit sur le poste \(Microsoft Office Professionnel Plus 2016'
         $results[0].RebootRequired | Should -BeTrue
     }
 
-    It 'XML recopié dans le journal (traçabilité de ce qui a été installé)' {
+    It 'XML écrit une seule fois dans le journal (traçabilité de ce qui a été installé)' {
         Mock @m Get-OfficeClickToRunProduct { @('O365BusinessRetail') }
         $context = New-TestContext -Folder $TestDrive -Mode Real
         [void](Invoke-Office $context 'O365')
-        ((Receive-RunLogEntry -Log $context.Log).Line -join "`n") | Should -Match '<Product ID="O365BusinessRetail">'
+        # Une seule fois, dans les détails de l'action (DEBUG, fichier) : plus de copie en INFO (journaux réels de novembre).
+        $text = [System.IO.File]::ReadAllText($context.Log.FilePath)
+        ([regex]::Matches($text, '<Product ID="O365BusinessRetail">')).Count | Should -Be 1
     }
 
     It 'suppression puis installation dans la même exécution : deux passages ODT, suppression d''abord' {

@@ -87,6 +87,7 @@
         'Find-InstalledExecutable',
         'Get-OfficeClickToRunProduct',
         'Get-InstalledOfficeKind',
+        'Get-OfficeMsiProduct',
         'Invoke-WindowsUpdatePass',
         'Publish-RunProgress',
         'Copy-RunLogToDrive',

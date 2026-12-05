@@ -4,6 +4,42 @@
     décochée, aucune ligne Teams, aucune clé, aucun nom d'organisation. Fonctions pures.
 #>
 
+function Test-OfficeMsiProduct {
+    <#
+        Vrai pour un produit Office installé par MSI (2010, 2013, 2016) d'après son entrée de
+        désinstallation. Code produit Office : {BRMMmmmm-PPPP-LLLL-p000-D000000FF1CE} (MM = version
+        majeure : 14, 15 ou 16). Ne comptent pas : les entrées système (SystemComponent = 1,
+        invisibles dans « Programmes et fonctionnalités »), et les composants inscrits par Office
+        Click-to-Run lui-même (« … Click-to-Run Extensibility / Licensing / Localization Component »).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [AllowEmptyString()][AllowNull()][string]$ProductCode,
+        [AllowEmptyString()][AllowNull()][string]$DisplayName,
+        [AllowEmptyString()][AllowNull()][string]$DisplayVersion,
+        $SystemComponent
+    )
+    $match = [regex]::Match([string]$ProductCode, '^\{[0-9A-Fa-f]{2}(?<major>[0-9A-Fa-f]{2})[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-0000000FF1CE\}$')
+    if (-not $match.Success) { return $false }
+    if ($null -ne $SystemComponent -and [string]$SystemComponent -eq '1') { return $false }
+    if ([string]$DisplayName -match '(?i)Click-to-Run|ClickToRun') { return $false }
+    if (-not ([string]$DisplayName).Trim()) { return $false }
+    $major = $match.Groups['major'].Value
+    if ([string]$DisplayVersion -match '^(\d+)\.') { $major = $Matches[1] }
+    return (@('14', '15', '16') -contains $major)
+}
+
+function Format-OfficeMsiProduct {
+    <# Liste lisible des produits Office MSI : « Nom {code} ; … », ou « entrée non précisée ». #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyCollection()][AllowNull()][object[]]$Product)
+    $items = @($Product | Where-Object { $_ } | ForEach-Object { '{0} {1}' -f $_.DisplayName, $_.ProductCode })
+    if ($items.Count -eq 0) { return 'entrée non précisée' }
+    return ($items -join ' ; ')
+}
+
 function Get-OfficeEdition {
     <# Édition de config.Office.Editions dont la clé est -Key ; erreur si elle n'existe pas. #>
     [CmdletBinding()]

@@ -41,6 +41,8 @@
         'Test-ProtectedAccount',
         'Split-LocalAccount',
         'Get-OfficeEdition',
+        'Test-OfficeMsiProduct',
+        'Format-OfficeMsiProduct',
         'Test-OfficeEditionHasNoTeamsVariant',
         'Get-OfficeProductId',
         'Get-ExcludedOfficeApp',
