@@ -226,9 +226,40 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
         }
     }
 
-    It 'Nouveau : les étapes reviennent à leur état de départ' {
+    It 'page Profils entreprise : création à partir des réglages actuels, profil appliqué, doublon refusé' {
         InModuleScope FastPrepare.UI {
-            Set-UiProfile -CompanyProfile $script:DefaultProfile
+            $section = Get-UiSection -Id 'company-profiles'
+            $section.Controls.TxtProfileName.Text = 'Entreprise de test'
+            Invoke-CompanyProfileSave -Name $section.Controls.TxtProfileName.Text
+            $section.Controls.TxtProfileName.Text | Should -BeNullOrEmpty
+            $section.Controls.TxtProfilesMessage.Text | Should -Match 'Entreprise de test.*créé'
+            # Listé et coché « appliqué » sur la page, choisi dans le sélecteur du menu latéral.
+            $radios = @($section.Controls.PnlProfiles.Children)
+            $radios.Count | Should -Be 1
+            [string]$radios[0].Content | Should -Match 'appliqué'
+            $radios[0].IsChecked | Should -BeTrue
+            $section.Controls.BtnProfileUpdate.IsEnabled | Should -BeTrue
+            [string]$script:Shell.Controls.CmbProfile.SelectedItem.Content | Should -Be 'Entreprise de test'
+            # Même nom : refusé avec un message, rien n'est remplacé sans passer par « mettre à jour ».
+            { Invoke-CompanyProfileSave -Name 'entreprise de test' } | Should -Throw '*existe déjà*'
+            $section.Controls.TxtProfilesMessage.Text | Should -Match 'existe déjà'
+            { Invoke-CompanyProfileSave -Name '   ' } | Should -Throw '*nom*'
+        }
+    }
+
+    It 'le menu latéral ne fait que choisir : pas de saisie de nom ni de bouton Enregistrer ou Nouveau' {
+        InModuleScope FastPrepare.UI {
+            $script:Shell.Controls.CmbProfile.IsEditable | Should -BeFalse
+            $script:Shell.Controls.ContainsKey('BtnProfileSave') | Should -BeFalse
+            $script:Shell.Controls.ContainsKey('BtnProfileNew') | Should -BeFalse
+            [string]$script:Shell.Controls.CmbProfile.Items[0].Content | Should -Match 'Aucun profil'
+        }
+    }
+
+    It '« Aucun profil » dans le sélecteur : les étapes reviennent à leur état de départ' {
+        InModuleScope FastPrepare.UI {
+            $script:Shell.Controls.CmbProfile.SelectedIndex = 0
+            $script:AppliedProfileName | Should -BeNullOrEmpty
             $read = Get-UiProfile
             @($read.LocalAccounts).Count | Should -Be 0
             @($read.NetworkDrives).Count | Should -Be 0

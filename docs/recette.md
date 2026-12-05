@@ -272,16 +272,20 @@ La fenêtre n'a pas pu être affichée pendant le développement : cette recette
 
 ## Itération 14 — profils entreprise (simulation)
 
-- [ ] Clé neuve : sélecteur « Profil entreprise » vide ; « Enregistrer » sans nom : message en rouge, rien n'est écrit.
-- [ ] Remplir les étapes (programmes Microsoft, Office, logiciels, deux sessions, liens RMM et antivirus, un lecteur, une imprimante, domaine et compte), saisir un nom, « Enregistrer » : `profils\<nom>.json` est créé sur la clé.
+> Depuis décembre 2026 : le menu latéral ne fait que **choisir** un profil ; la création et la mise à jour sont sur la page « Profils entreprise » (hors parcours, comme le catalogue et l'analyse de disque).
+
+- [ ] Clé neuve : sélecteur « Profil entreprise » réduit à « Aucun profil (réglages par défaut) », non modifiable au clavier ; page Profils entreprise : « Aucun profil sur la clé », « Enregistrer les réglages actuels dans ce profil » grisé.
+- [ ] Page Profils entreprise, « Créer le profil » sans nom : message en rouge, rien n'est écrit.
+- [ ] Remplir les étapes (programmes Microsoft, Office, logiciels, deux sessions, liens RMM et antivirus, un lecteur, une imprimante, domaine et compte), page Profils entreprise, saisir un nom, « Créer le profil » : `profils\<nom>.json` est créé sur la clé, le profil est listé « appliqué » et choisi dans le menu latéral.
 - [ ] Ouvrir ce fichier dans un éditeur : **aucun mot de passe** (ni des sessions, ni du compte de jonction).
-- [ ] « Nouveau » : nom vidé, étapes revenues à leur état de départ.
-- [ ] Choisir le profil dans la liste : toutes les étapes sont pré-remplies ; les sessions portent « MOT DE PASSE À SAISIR », le mot de passe du domaine est vide, ⚠ sur « Comptes et domaine », Lancer grisé. « Modifier » chaque session, saisir son mot de passe, « Ajouter à la liste », saisir celui du domaine : Lancer se dégrise.
-- [ ] Modifier un réglage puis « Enregistrer » sous le même nom : confirmation, puis le fichier est mis à jour (un seul fichier pour ce client).
+- [ ] « Créer le profil » avec le nom d'un profil existant : refusé (« existe déjà »), rien n'est remplacé.
+- [ ] Menu latéral, « Aucun profil (réglages par défaut) » : étapes revenues à leur état de départ.
+- [ ] Choisir le profil dans le menu latéral : toutes les étapes sont pré-remplies ; les sessions portent « MOT DE PASSE À SAISIR », le mot de passe du domaine est vide, ⚠ sur « Comptes et domaine », Lancer grisé. « Modifier » chaque session, saisir son mot de passe, « Ajouter à la liste », saisir celui du domaine : Lancer se dégrise.
+- [ ] Modifier un réglage, page Profils entreprise, sélectionner le profil, « Enregistrer les réglages actuels dans ce profil » : confirmation, puis le fichier est mis à jour (un seul fichier pour ce client).
 - [ ] Fichier de profil abîmé à la main (JSON invalide) : il n'apparaît pas dans la liste, un avertissement est au journal, les autres profils restent utilisables.
-- [ ] Clé protégée en écriture : « Enregistrer » affiche un message explicite, rien n'est perdu.
+- [ ] Clé protégée en écriture : « Créer le profil » affiche un message explicite, rien n'est perdu.
 - [ ] `tools\Build-Usb.ps1` sur une clé qui contient des profils : ils sont conservés.
-- [ ] Pendant une exécution : sélecteur et boutons de profil grisés.
+- [ ] Pendant une exécution : sélecteur et page Profils entreprise grisés.
 
 ## Itération 19 — analyse de disque (lecture seule, tout mode)
 

@@ -4,9 +4,9 @@
 }
 
 Describe 'Get-WizardPage (parcours par étapes)' {
-    It 'cinq étapes de saisie, le récapitulatif, puis le catalogue et l''analyse de disque hors parcours' {
+    It 'six étapes de saisie, le récapitulatif, puis les profils, le catalogue et l''analyse de disque hors parcours' {
         $pages = @(Get-WizardPage)
-        ($pages | ForEach-Object { $_.Id }) -join ',' | Should -Be 'poste,nettoyage,comptes,installations,systeme,verifications,recap,catalogue,disque'
+        ($pages | ForEach-Object { $_.Id }) -join ',' | Should -Be 'poste,nettoyage,comptes,installations,systeme,verifications,recap,profils,catalogue,disque'
         @($pages | Where-Object { $_.Kind -eq 'Step' }).Count | Should -Be 6
         @($pages | Where-Object { $_.Kind -eq 'Review' }).Count | Should -Be 1
     }
