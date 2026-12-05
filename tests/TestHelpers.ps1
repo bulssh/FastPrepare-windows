@@ -33,6 +33,11 @@ function New-TestSnapshot {
             Removable = @([pscustomobject]@{ Name = 'ancien'; Sid = 'S-1-5-21-1-2-3-1002'; ProfilePath = 'C:\Users\ancien' })
             Excluded  = @('Administrateur', 'technicien (connecté)')
             Names     = @('Administrateur', 'Invité', 'technicien', 'ancien')
+            All       = @(
+                [pscustomobject]@{ Name = 'Administrateur'; Sid = 'S-1-5-21-1-2-3-500'; ProfilePath = $null; Enabled = $false; Group = 'Administrateurs' }
+                [pscustomobject]@{ Name = 'technicien'; Sid = 'S-1-5-21-1-2-3-1001'; ProfilePath = 'C:\Users\technicien'; Enabled = $true; Group = 'Administrateurs' }
+                [pscustomobject]@{ Name = 'ancien'; Sid = 'S-1-5-21-1-2-3-1002'; ProfilePath = 'C:\Users\ancien'; Enabled = $true; Group = 'Utilisateurs' }
+            )
         }
         Adapters            = @(
             [pscustomobject]@{ Name = 'Ethernet'; Description = 'Carte filaire'; Mac = '00-11-22-33-44-55'; Ipv6Enabled = $true }

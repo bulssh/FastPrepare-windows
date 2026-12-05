@@ -7,7 +7,11 @@
 #>
 
 function Get-LocalAccount {
-    <# Comptes locaux { Name, Sid, ProfilePath } ; repli sur Win32_UserAccount si Get-LocalUser est indisponible. #>
+    <#
+        Comptes locaux { Name, Sid, ProfilePath, Enabled, Group } ; repli sur Win32_UserAccount si
+        Get-LocalUser est indisponible. Group : « Administrateurs », « Utilisateurs » ou vide
+        (groupes intégrés reconnus par leur SID, quelle que soit la langue de Windows).
+    #>
     [CmdletBinding()]
     param()
 
@@ -18,19 +22,37 @@ function Get-LocalAccount {
 
     $accounts = $null
     try {
-        $accounts = @(Get-LocalUser -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Sid = $_.SID.Value } })
+        $accounts = @(Get-LocalUser -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Sid = $_.SID.Value; Enabled = [bool]$_.Enabled } })
     } catch {
         $accounts = @(Get-CimInstance -ClassName Win32_UserAccount -Filter 'LocalAccount=True' -ErrorAction SilentlyContinue |
-                ForEach-Object { [pscustomobject]@{ Name = $_.Name; Sid = $_.SID } })
+                ForEach-Object { [pscustomobject]@{ Name = $_.Name; Sid = $_.SID; Enabled = -not [bool]$_.Disabled } })
     }
 
+    $admins = @(Get-LocalGroupMemberSid -GroupSid 'S-1-5-32-544')
+    $users = @(Get-LocalGroupMemberSid -GroupSid 'S-1-5-32-545')
     foreach ($account in $accounts) {
+        $sid = [string]$account.Sid
+        $group = if ($admins -contains $sid) { 'Administrateurs' } elseif ($users -contains $sid) { 'Utilisateurs' } else { '' }
         [pscustomobject]@{
             PSTypeName  = 'FastPrepare.LocalAccount'
             Name        = [string]$account.Name
-            Sid         = [string]$account.Sid
-            ProfilePath = $profiles[[string]$account.Sid]
+            Sid         = $sid
+            ProfilePath = $profiles[$sid]
+            Enabled     = [bool]$account.Enabled
+            Group       = $group
         }
+    }
+}
+
+function Get-LocalGroupMemberSid {
+    <# SID des membres d'un groupe local désigné par son SID ; liste vide si le groupe est illisible. #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter(Mandatory)][string]$GroupSid)
+    try {
+        return @(Get-LocalGroupMember -SID $GroupSid -ErrorAction Stop | ForEach-Object { [string]$_.SID.Value })
+    } catch {
+        return @()
     }
 }
 

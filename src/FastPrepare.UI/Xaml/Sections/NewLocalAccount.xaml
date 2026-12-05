@@ -20,22 +20,26 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
           <TextBlock Grid.Row="0" Grid.Column="0" Text="Nom de session" VerticalAlignment="Center"/>
           <TextBox Name="TxtNewName" Grid.Row="0" Grid.Column="1" Height="28" Margin="0,2" Padding="6,0" VerticalContentAlignment="Center" MaxLength="20"/>
-          <TextBlock Grid.Row="1" Grid.Column="0" Text="Nom complet (facultatif)" VerticalAlignment="Center"/>
-          <TextBox Name="TxtNewFullName" Grid.Row="1" Grid.Column="1" Height="28" Margin="0,2" Padding="6,0" VerticalContentAlignment="Center" MaxLength="256"/>
-          <TextBlock Grid.Row="2" Grid.Column="0" Text="Description (facultatif)" VerticalAlignment="Center"/>
-          <TextBox Name="TxtNewDescription" Grid.Row="2" Grid.Column="1" Height="28" Margin="0,2" Padding="6,0" VerticalContentAlignment="Center" MaxLength="48"/>
-          <TextBlock Grid.Row="3" Grid.Column="0" Text="Groupe" VerticalAlignment="Center"/>
-          <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,5">
+          <TextBlock Name="TxtErrName" Grid.Row="1" Grid.Column="1" Style="{StaticResource Hint}" Foreground="{StaticResource ErrorBrush}" Margin="0,0,0,4" Visibility="Collapsed"/>
+          <TextBlock Grid.Row="2" Grid.Column="0" Text="Nom complet (facultatif)" VerticalAlignment="Center"/>
+          <TextBox Name="TxtNewFullName" Grid.Row="2" Grid.Column="1" Height="28" Margin="0,2" Padding="6,0" VerticalContentAlignment="Center" MaxLength="256"/>
+          <TextBlock Grid.Row="3" Grid.Column="0" Text="Description (facultatif)" VerticalAlignment="Center"/>
+          <TextBox Name="TxtNewDescription" Grid.Row="3" Grid.Column="1" Height="28" Margin="0,2" Padding="6,0" VerticalContentAlignment="Center" MaxLength="48"/>
+          <TextBlock Grid.Row="4" Grid.Column="0" Text="Groupe" VerticalAlignment="Center"/>
+          <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,5">
             <RadioButton Name="RbNewUser" GroupName="NewAccountGroup" Content="Utilisateurs" IsChecked="True" Margin="0,0,18,0"/>
             <RadioButton Name="RbNewAdmin" GroupName="NewAccountGroup" Content="Administrateurs"/>
           </StackPanel>
-          <TextBlock Grid.Row="4" Grid.Column="0" Text="Mot de passe" VerticalAlignment="Center"/>
-          <PasswordBox Name="PwdNew" Grid.Row="4" Grid.Column="1" Height="28" Margin="0,2" Padding="6,0" VerticalContentAlignment="Center" MaxLength="127"/>
-          <TextBlock Grid.Row="5" Grid.Column="0" Text="Confirmation" VerticalAlignment="Center"/>
-          <PasswordBox Name="PwdNewConfirm" Grid.Row="5" Grid.Column="1" Height="28" Margin="0,2" Padding="6,0" VerticalContentAlignment="Center" MaxLength="127"/>
+          <TextBlock Grid.Row="5" Grid.Column="0" Text="Mot de passe" VerticalAlignment="Center"/>
+          <PasswordBox Name="PwdNew" Grid.Row="5" Grid.Column="1" Height="28" Margin="0,2" Padding="6,0" VerticalContentAlignment="Center" MaxLength="127"/>
+          <TextBlock Grid.Row="6" Grid.Column="0" Text="Confirmation" VerticalAlignment="Center"/>
+          <PasswordBox Name="PwdNewConfirm" Grid.Row="6" Grid.Column="1" Height="28" Margin="0,2" Padding="6,0" VerticalContentAlignment="Center" MaxLength="127"/>
+          <TextBlock Name="TxtErrPassword" Grid.Row="7" Grid.Column="1" Style="{StaticResource Hint}" Foreground="{StaticResource ErrorBrush}" Margin="0,0,0,4" Visibility="Collapsed"/>
         </Grid>
         <CheckBox Name="ChkNewNeverExpires" Margin="0,8,0,3" Content="Le mot de passe n'expire jamais"/>
         <CheckBox Name="ChkNewMustChange" Margin="0,0,0,3">
@@ -43,7 +47,9 @@
         </CheckBox>
         <CheckBox Name="ChkNewCannotChange" Margin="0,0,0,3" Content="L'utilisateur ne peut pas changer le mot de passe"/>
         <CheckBox Name="ChkNewDisabled" Content="Le compte est désactivé"/>
-        <Button Name="BtnNewAdd" Content="Ajouter à la liste" Height="32" Width="170" HorizontalAlignment="Left" Margin="0,10,0,0" Style="{StaticResource Secondary}"/>
+        <TextBlock Name="TxtErrOption" Style="{StaticResource Hint}" Foreground="{StaticResource ErrorBrush}" Margin="0,4,0,0" Visibility="Collapsed"/>
+        <!-- Bouton bien visible (point D3) : action principale de la tuile, sur toute la largeur. -->
+        <Button Name="BtnNewAdd" Content="＋  Ajouter cette session à la liste" Height="36" HorizontalAlignment="Stretch" Margin="0,12,0,0" FontWeight="SemiBold" Style="{StaticResource Primary}"/>
         <TextBlock Name="TxtNewHint" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
       </StackPanel>
 

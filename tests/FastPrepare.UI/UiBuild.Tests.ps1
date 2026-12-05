@@ -77,6 +77,25 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
             $inRecap | Should -BeFalse
         }
     }
+    It 'Comptes : sessions présentes affichées, motif de refus sous le champ concerné (D1, D2)' {
+        InModuleScope FastPrepare.UI -Parameters @{ Snapshot = $script:BuildSnapshot } {
+            param($Snapshot)
+            Complete-MachineView -Snapshot $Snapshot
+            (Get-UiSection -Id 'existing-accounts').Controls.PnlExistingAccounts.Children.Count | Should -Be 3
+            $section = Get-UiSection -Id 'new-local-account'
+            $c = $section.Controls
+            $c.TxtNewName.Text = 'nom/invalide'
+            Update-NewLocalAccountView
+            [string]$c.TxtErrName.Visibility | Should -Be 'Visible'
+            [string]$c.TxtErrPassword.Visibility | Should -Be 'Collapsed'
+            $c.TxtNewName.Text = 'valide'
+            Update-NewLocalAccountView
+            [string]$c.TxtErrName.Visibility | Should -Be 'Collapsed'
+            [string]$c.TxtErrPassword.Visibility | Should -Be 'Visible'
+            $c.TxtNewName.Text = ''
+            Update-NewLocalAccountView
+        }
+    }
     It 'Suivant et Précédent suivent le parcours' {
         InModuleScope FastPrepare.UI {
             Show-WizardPage -Id 'poste'

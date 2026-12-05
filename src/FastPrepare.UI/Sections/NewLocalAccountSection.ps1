@@ -122,25 +122,55 @@ function Get-NewLocalAccountTakenName {
     return @($Section.State.ExistingNames | Where-Object { $Section.State.RemovedNames -notcontains $_ })
 }
 
-function Get-NewLocalAccountFormError {
-    <# Motif qui empêche d'ajouter la session saisie à la liste, ou $null. #>
+function Get-NewLocalAccountFormProblem {
+    <#
+        Ce qui empêche d'ajouter la session saisie, avec le champ concerné : { Field ('Name' |
+        'Option' | 'Password'), Message }, ou $null. Le message s'affiche sous ce champ (point D2).
+    #>
     param($Section)
     $c = $Section.Controls
     $taken = @(Get-NewLocalAccountTakenName -Section $Section) + @($Section.State.Accounts | ForEach-Object { $_.Name })
     $nameError = Get-LocalAccountNameError -Name ([string]$c.TxtNewName.Text) -ExistingName $taken -ComputerName @($Section.State.ComputerNames)
-    if ($nameError) { return $nameError }
+    if ($nameError) { return [pscustomobject]@{ Field = 'Name'; Message = $nameError } }
 
     $optionError = Get-LocalAccountOptionError -Description ([string]$c.TxtNewDescription.Text) -PasswordNeverExpires:([bool]$c.ChkNewNeverExpires.IsChecked) `
         -MustChangePassword:([bool]$c.ChkNewMustChange.IsChecked) -CannotChangePassword:([bool]$c.ChkNewCannotChange.IsChecked)
-    if ($optionError) { return $optionError }
+    if ($optionError) { return [pscustomobject]@{ Field = 'Option'; Message = $optionError } }
 
     $password = $c.PwdNew.SecurePassword
     $confirmation = $c.PwdNewConfirm.SecurePassword
     try {
-        return (Get-LocalAccountPasswordError -Password $password -Confirmation $confirmation)
+        $passwordError = Get-LocalAccountPasswordError -Password $password -Confirmation $confirmation
     } finally {
         $password.Dispose()
         $confirmation.Dispose()
+    }
+    if ($passwordError) { return [pscustomobject]@{ Field = 'Password'; Message = $passwordError } }
+    return $null
+}
+
+function Get-NewLocalAccountFormError {
+    <# Motif qui empêche d'ajouter la session saisie à la liste, ou $null. #>
+    param($Section)
+    $problem = Get-NewLocalAccountFormProblem -Section $Section
+    if ($problem) { return $problem.Message }
+    return $null
+}
+
+function Show-NewLocalAccountProblem {
+    <# Message sous le champ concerné ; les autres messages sont masqués. -Problem $null : tout masquer. #>
+    param($Section, $Problem)
+    $c = $Section.Controls
+    $targets = @{ Name = $c.TxtErrName; Option = $c.TxtErrOption; Password = $c.TxtErrPassword }
+    foreach ($field in $targets.Keys) {
+        $target = $targets[$field]
+        if ($Problem -and $Problem.Field -eq $field) {
+            $target.Text = $Problem.Message
+            $target.Visibility = 'Visible'
+        } else {
+            $target.Text = ''
+            $target.Visibility = 'Collapsed'
+        }
     }
 }
 
@@ -172,15 +202,12 @@ function Reset-NewLocalAccountForm {
 }
 
 function Add-NewLocalAccountFromForm {
-    <# Bouton « Ajouter à la liste » : vérifie la saisie, garde la session et vide le formulaire. #>
+    <# Bouton « Ajouter cette session à la liste » : vérifie la saisie, garde la session et vide le formulaire. #>
     $section = Get-UiSection -Id 'new-local-account'
     $c = $section.Controls
-    $problem = Get-NewLocalAccountFormError -Section $section
-    if ($problem) {
-        $c.TxtNewHint.Text = 'À corriger : {0}' -f $problem
-        $c.TxtNewHint.Foreground = Get-ThemeResource -Key 'ErrorBrush'
-        return
-    }
+    $problem = Get-NewLocalAccountFormProblem -Section $section
+    Show-NewLocalAccountProblem -Section $section -Problem $problem
+    if ($problem) { return }
     $password = $c.PwdNew.SecurePassword    # copie gardée par la section jusqu'au retrait de la session
     $password.MakeReadOnly()
     $account = New-LocalAccountRequest -Name ([string]$c.TxtNewName.Text) -FullName ([string]$c.TxtNewFullName.Text).Trim() `
@@ -267,17 +294,14 @@ function Update-NewLocalAccountList {
 }
 
 function Update-NewLocalAccountView {
-    <# Consigne sous le formulaire : rien de saisi, la consigne ; sinon le motif du refus, en rouge. #>
+    <# Consigne sous le bouton ; motif du refus en rouge sous le champ concerné (point D2). #>
     $section = Get-UiSection -Id 'new-local-account'
     $c = $section.Controls
     $password = $c.PwdNew.SecurePassword
     try { $typed = $c.TxtNewName.Text.Length -gt 0 -or $password.Length -gt 0 } finally { $password.Dispose() }
-    $problem = if ($typed) { Get-NewLocalAccountFormError -Section $section } else { $null }
-    if ($problem) {
-        $c.TxtNewHint.Text = 'À corriger : {0}' -f $problem
-        $c.TxtNewHint.Foreground = Get-ThemeResource -Key 'ErrorBrush'
-    } else {
-        $c.TxtNewHint.Text = $section.State.DefaultHint
-        $c.TxtNewHint.Foreground = Get-ThemeResource -Key 'TextSecondaryBrush'
-    }
+    $problem = if ($typed) { Get-NewLocalAccountFormProblem -Section $section } else { $null }
+    # Message sous le champ concerné (point D2) ; la consigne générale reste sous le bouton.
+    Show-NewLocalAccountProblem -Section $section -Problem $problem
+    $c.TxtNewHint.Text = $section.State.DefaultHint
+    $c.TxtNewHint.Foreground = Get-ThemeResource -Key 'TextSecondaryBrush'
 }
