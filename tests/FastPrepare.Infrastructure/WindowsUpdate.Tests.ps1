@@ -6,13 +6,15 @@ BeforeAll {
     Import-FastPrepareModule Core, Infrastructure
     $m = @{ ModuleName = 'FastPrepare.Infrastructure' }
 
-    function New-FakeUpdate([string]$Title, [switch]$Interactive, [bool]$Downloaded = $true, [int]$Code = 2) {
+    function New-FakeUpdate([string]$Title, [switch]$Interactive, [bool]$Downloaded = $true, [int]$Code = 2, [int64]$HResult = 0, [bool]$Reboot = $false) {
         $update = [pscustomobject]@{
             Title                = $Title
             InstallationBehavior = [pscustomobject]@{ CanRequestUserInput = [bool]$Interactive }
             EulaAccepted         = $false
             IsDownloaded         = $Downloaded
             ResultCode           = $Code
+            HResult              = $HResult
+            UpdateReboot         = $Reboot
         }
         $update | Add-Member -MemberType ScriptMethod -Name AcceptEula -Value { $this.EulaAccepted = $true }
         return $update
@@ -43,7 +45,7 @@ BeforeAll {
                 $updates = @($this.Updates)
                 $this.State.Installed = $updates
                 $installation = [pscustomobject]@{ RebootRequired = $this.State.Reboot; Updates = $updates }
-                $installation | Add-Member -MemberType ScriptMethod -Name GetUpdateResult -Value { param($i) [pscustomobject]@{ ResultCode = $this.Updates[$i].ResultCode } }
+                $installation | Add-Member -MemberType ScriptMethod -Name GetUpdateResult -Value { param($i) [pscustomobject]@{ ResultCode = $this.Updates[$i].ResultCode; HResult = $this.Updates[$i].HResult; RebootRequired = $this.Updates[$i].UpdateReboot } }
                 $installation
             }
             $installer
@@ -91,6 +93,22 @@ Describe 'Invoke-WindowsUpdatePass (fausse session)' {
         $result.Installed | Should -Be 0
     }
 
+    It 'code de chaque mise à jour : redémarrage requis d''abord = à reprendre, autre code = échec cité, redémarrage seul = réussi (A-6)' {
+        $session = New-FakeSession -Updates @(
+            (New-FakeUpdate 'Pilote audio' -Code 4 -HResult 0x80240016)
+            (New-FakeUpdate 'Pilote cassé' -Code 4 -HResult 0x8024200B)
+            (New-FakeUpdate 'Correctif' -Code 2 -Reboot $true)
+        )
+        $log = New-RunLog -Folder (Join-Path $TestDrive 'logs') -FallbackFolder (Join-Path $TestDrive 'r') -HostName 'PC' -Stamp ([guid]::NewGuid().ToString('N'))
+        $result = Invoke-WindowsUpdatePass -Session $session -Log $log
+        @($result.Deferred) | Should -Be @('Pilote audio (0x80240016)')
+        @($result.Failed) | Should -Be @('Pilote cassé (0x8024200B)')
+        $result.Installed | Should -Be 1
+        $lines = (Receive-RunLogEntry -Log $log).Line -join "`n"
+        $lines | Should -Match 'Pilote audio — à reprendre après le redémarrage final : 0x80240016 \(une autre installation est en cours ou un redémarrage obligatoire est en attente\)'
+        $lines | Should -Match 'Pilote cassé — échec 0x8024200B \(l''installateur de la mise à jour a échoué\)'
+        $lines | Should -Match 'Correctif \(réussi, redémarrage nécessaire\)'
+    }
     It 'mises à jour encore disponibles après la passe : comptées (une seule passe, QO3)' {
         $session = New-FakeSession -Updates @((New-FakeUpdate 'KB4')) -Remaining @((New-FakeUpdate 'KB5'), (New-FakeUpdate 'KB6'))
         (Invoke-WindowsUpdatePass -Session $session).Remaining | Should -Be 2
