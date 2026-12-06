@@ -20,13 +20,13 @@ $script:CliActions = @(
         Parameters = @('RequestFile', 'OutFile', 'Format', 'Simulation', 'Real'); Required = @('RequestFile')
         Description = "Valide une demande, relève le poste en lecture seule, construit le plan ordonné avec le moteur de la fenêtre et indique ce qui bloque son exécution (canApply, blockers). Une vérification en échec bloque, une vérification à surveiller avertit. Le fichier produit (-OutFile) se soumet à apply ; valable 4 heures, sur ce poste, dans ce mode. Rien n'est installé ni réparé."
         Example = 'powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action plan -RequestFile .\demande.json -OutFile .\plan.json -Format Json' }
-    [ordered]@{ Name = 'apply'; Available = $false; RequiresAdministrator = $true; ReadsMachine = $true
+    [ordered]@{ Name = 'apply'; Available = $true; RequiresAdministrator = $true; ReadsMachine = $true
         Parameters = @('PlanFile', 'Format', 'Simulation', 'Real'); Required = @('PlanFile')
-        Description = "Reconstruit et contrôle le plan, demande la confirmation du technicien dans sa console, exécute et renvoie le bilan et un runId. Jamais de redémarrage automatique."
+        Description = "Relit le plan (entrée non fiable), relève le poste et reconstruit le plan avec les règles courantes : mode, expiration, poste, empreinte et blocages contrôlés avant toute modification (code 3 sinon). En mode réel : droits administrateur, verrou commun avec la fenêtre, dossier des journaux de la clé inscriptible, puis confirmation du technicien dans sa console (taper oui ; sans console interactive : code 3). Exécute le plan reconstruit, écrit l'état sur la clé à chaque action et renvoie le bilan et un runId. Simulation : ni confirmation, ni droits, ni verrou. Jamais de redémarrage automatique."
         Example = 'powershell.exe -NoProfile -File .\FastPrepare.Cli.ps1 -Action apply -PlanFile .\plan.json -Format Text' }
-    [ordered]@{ Name = 'status'; Available = $false; RequiresAdministrator = $false; ReadsMachine = $false
+    [ordered]@{ Name = 'status'; Available = $true; RequiresAdministrator = $false; ReadsMachine = $false
         Parameters = @('RunId', 'Format'); Required = @('RunId')
-        Description = "Dernier état enregistré d'une exécution : terminée, en cours, interrompue ou fin inconnue."
+        Description = "Dernier état enregistré d'une exécution (fichier de la clé, dossier des journaux) : terminée (completed), en cours (running), interrompue (interrupted) ou fin inconnue (unknown), avec l'état de chaque action. Code 0 dès que l'état est lu, quel que soit le résultat de l'exécution."
         Example = 'powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action status -RunId <id> -Format Json' }
 )
 
@@ -62,9 +62,10 @@ $script:CliExitMeanings = @(
 # CLI y figurent ; toute autre étape est « unsupported » (à faire depuis la fenêtre).
 # export-inventory : action ajoutée d'office par le moteur quand l'inventaire n'a pas été exporté
 # au relevé (DEC10 ; la CLI n'exporte rien au relevé), sans champ de demande.
+# Étape 3 : les deux sont exécutables (résultat vérifiable, ni assistant, ni session, ni secret).
 $script:CliStepSupport = @{
-    'export-inventory' = @{ Status = 'plannable'; RequestField = $null }
-    'install-software' = @{ Status = 'plannable'; RequestField = 'installSoftware' }
+    'export-inventory' = @{ Status = 'executable'; RequestField = $null }
+    'install-software' = @{ Status = 'executable'; RequestField = 'installSoftware' }
 }
 
 # Durée de validité d'un plan (décision du 06/12) : au-delà, apply demande de refaire le plan.
@@ -324,6 +325,26 @@ function Format-CliText {
             foreach ($blocker in @($plan.blockers)) { $lines.Add(('  - {0}' -f $blocker)) }
         }
         if ($plan.planFile) { $lines.Add(('Fichier du plan : {0}' -f $plan.planFile)) }
+    } elseif (@('apply', 'status') -contains $Envelope.action) {
+        $run = $Envelope.result
+        $lines.Add(('Exécution {0} — plan {1}, mode {2}, poste {3} (N/S {4})' -f $run.runId, $run.planId, $run.mode, $run.target.hostName, $run.target.serialNumber))
+        $lines.Add(('Début {0}{1} (UTC)' -f $run.startedAt, $(if ($run.endedAt) { ', fin ' + $run.endedAt } else { '' })))
+        $lines.Add(('État : {0} — {1}' -f $run.runState, $run.note))
+        if ($run.outcome) {
+            $verdict = if ($run.outcome -eq 'succeeded') { 'toutes les actions ont un résultat confirmé' } else { 'incomplet (échec, lancée sans suivi de fin, à vérifier ou ignorée)' }
+            $lines.Add(('Résultat : {0}' -f $verdict))
+        }
+        $lines.Add('')
+        $lines.Add(('Actions ({0}) :' -f @($run.actions).Count))
+        foreach ($action in @($run.actions)) {
+            $detail = if ($action.detail) { ' — ' + $action.detail } else { '' }
+            $lines.Add(('  {0}. {1,-10} {2}{3}' -f $action.index, $action.status, $action.target, $detail))
+        }
+        $lines.Add('')
+        $lines.Add(('Redémarrage nécessaire : {0} (jamais lancé par l''outil)' -f $(if ($run.rebootRequired) { 'oui' } else { 'non' })))
+        if ($run.stateFile) { $lines.Add(('État enregistré : {0}' -f $run.stateFile)) }
+        if ($run.journal) { $lines.Add(('Journal : {0}' -f $run.journal)) }
+        $lines.Add(('Relire : powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action status -RunId {0}' -f $run.runId))
     }
     foreach ($warning in @($Envelope.warnings)) { $lines.Add(('ATTENTION : {0}' -f $warning)) }
     return ($lines.ToArray() -join "`r`n")

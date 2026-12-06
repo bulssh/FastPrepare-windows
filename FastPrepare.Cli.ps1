@@ -6,6 +6,9 @@
     Usage : powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action <action> [-Format Json|Text] ...
       -Action help    : contrat complet (actions, paramètres, codes de sortie, demande, capacités).
       -Action inspect : relevé du poste en lecture seule.
+      -Action plan    : plan d'une demande (-RequestFile), en lecture seule.
+      -Action apply   : exécution d'un plan (-PlanFile) après confirmation du technicien (mode réel).
+      -Action status  : état d'une exécution (-RunId).
     Format Json (défaut) : un seul document JSON UTF-8 sur stdout, même en cas d'erreur traitée ;
     diagnostics sur stderr. Codes de sortie : 0 réussi, 2 invalide, 3 refusé, 4 incomplet, 5 interne.
 
@@ -32,14 +35,17 @@ $InformationPreference = 'SilentlyContinue'
 $VerbosePreference = 'SilentlyContinue'
 
 $cliEncoding = New-Object System.Text.UTF8Encoding($false)
+# Lu avant toute protection de la sortie standard (Protect-CliStandardOutput la fait pointer sur stderr).
+$cliOutputRedirected = [Console]::IsOutputRedirected
+$cliOutputStream = $null
 
 function Write-CliOutput {
     <# Écrit un texte sur stdout ou stderr : octets UTF-8 si le flux est redirigé, sinon via la console. #>
     param([string]$Text, [switch]$ToError)
     if (-not $Text) { return }
-    $redirected = if ($ToError) { [Console]::IsErrorRedirected } else { [Console]::IsOutputRedirected }
+    $redirected = if ($ToError) { [Console]::IsErrorRedirected } else { $cliOutputRedirected }
     if ($redirected) {
-        $stream = if ($ToError) { [Console]::OpenStandardError() } else { [Console]::OpenStandardOutput() }
+        $stream = if ($ToError) { [Console]::OpenStandardError() } elseif ($cliOutputStream) { $cliOutputStream } else { [Console]::OpenStandardOutput() }
         $bytes = $cliEncoding.GetBytes($Text + "`r`n")
         $stream.Write($bytes, 0, $bytes.Length)
         $stream.Flush()
@@ -58,6 +64,9 @@ try {
         Import-Module -Name (Join-Path $PSScriptRoot "src\$module\$module.psd1") -Force -DisableNameChecking 3>$null 4>$null 5>$null 6>$null
     }
 
+    # apply lance des installateurs : leur sortie ne doit pas se mêler au JSON (elle part sur stderr).
+    if ($cliOutputRedirected -and ([string]$Action).Trim() -eq 'apply') { $cliOutputStream = Protect-CliStandardOutput }
+
     $supplied = @{}
     foreach ($name in 'RequestFile', 'OutFile', 'PlanFile', 'RunId') {
         if ($PSBoundParameters.ContainsKey($name)) { $supplied[$name] = $PSBoundParameters[$name] }
@@ -66,7 +75,9 @@ try {
         if ($PSBoundParameters.ContainsKey($name)) { $supplied[$name] = [bool]$PSBoundParameters[$name] }
     }
 
-    $outcome = @(Invoke-CliCommand -Root $PSScriptRoot -Action $Action -Format $Format -Parameter $supplied -Unknown $unknown 3>$null 4>$null 5>$null 6>$null |
+    # Avancement d'apply sur stderr, au fil de l'exécution (stdout reste au seul document de réponse).
+    $progress = { param($line) Write-CliOutput -Text $line -ToError }
+    $outcome = @(Invoke-CliCommand -Root $PSScriptRoot -Action $Action -Format $Format -Parameter $supplied -Unknown $unknown -Progress $progress 3>$null 4>$null 5>$null 6>$null |
             Where-Object { $_ -and $_.PSObject.TypeNames -contains 'FastPrepare.CliOutcome' }) | Select-Object -Last 1
     if (-not $outcome) { throw 'aucune réponse de Invoke-CliCommand' }
 

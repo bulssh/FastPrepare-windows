@@ -10,6 +10,8 @@ $script:Shell = $null
 $script:Snapshot = $null
 $script:Running = $false
 $script:ProgressText = $null
+# Verrou de préparation commun avec la ligne de commande (Enter-PreparationLock), tenu pendant une exécution réelle.
+$script:PreparationLock = $null
 # Pages affichées : identifiant → { Page, Root, Nav, Panels } ; page courante.
 $script:Pages = [ordered]@{}
 $script:CurrentPageId = $null
@@ -505,10 +507,19 @@ function Invoke-Launch {
         $plan = New-ExecutionPlan -Selection $script:LaunchSelection -Snapshot $script:Snapshot -Context $context
 
         if ($context.Mode -ne 'Simulation') {
-            $answer = [System.Windows.MessageBox]::Show(
-                ("Lancer la préparation du poste ?`n`n{0}{1}`n`nAucun redémarrage automatique." -f (Format-ExecutionPlanSummary -Plan $plan), (Format-PreflightConfirmation)),
-                'Préparation de poste', 'YesNo', 'Question')
-            if ($answer -ne 'Yes') { return }
+            $answer = Show-LaunchMessage -Text ("Lancer la préparation du poste ?`n`n{0}{1}`n`nAucun redémarrage automatique." -f (Format-ExecutionPlanSummary -Plan $plan), (Format-PreflightConfirmation)) -Button 'YesNo' -Icon 'Question'
+            if ([string]$answer -ne 'Yes') { return }
+            # Verrou commun avec la ligne de commande (DEC41) : une seule préparation réelle à la fois.
+            $script:PreparationLock = Enter-PreparationLock
+            if (-not $script:PreparationLock.Acquired) {
+                $script:PreparationLock = $null
+                Write-RunLog -Log $context.Log -Level ATTN -Message 'Lancer refusé : une préparation est déjà en cours sur ce poste (ligne de commande FastPrepare.Cli.ps1).'
+                [void](Show-LaunchMessage -Text "Une préparation est déjà en cours sur ce poste (ligne de commande FastPrepare.Cli.ps1, action apply).`n`nAttendez sa fin avant de lancer ; rien n'a été lancé." -Button 'OK' -Icon 'Warning')
+                return
+            }
+            if ($script:PreparationLock.Abandoned) {
+                Write-RunLog -Log $context.Log -Level ATTN -Message 'Verrou de préparation repris : une préparation précédente s''est arrêtée sans le rendre (arrêt brutal).'
+            }
         }
 
         Set-ExecutionLock -Locked $true
@@ -553,10 +564,23 @@ function Publish-SettingsChanged {
     Update-UiState
 }
 
+function Show-LaunchMessage {
+    <# Boîte de message de Lancer (confirmation, refus) ; renvoie la réponse (Yes, No, OK). Isolée pour les tests. #>
+    param([string]$Text, [string]$Button, [string]$Icon)
+    return [System.Windows.MessageBox]::Show($Text, 'Préparation de poste', $Button, $Icon)
+}
+
 function Complete-Launch {
-    <# Fin (ou abandon) d'un lancement : libère le mot de passe de la sélection lancée. #>
+    <#
+        Fin (ou abandon) d'un lancement : libère le mot de passe de la sélection lancée et rend le
+        verrou de préparation (pris et rendu par le fil de la fenêtre).
+    #>
     Clear-SelectionSecret -Selection $script:LaunchSelection
     $script:LaunchSelection = $null
+    if ($script:PreparationLock) {
+        Exit-PreparationLock -Lock $script:PreparationLock
+        $script:PreparationLock = $null
+    }
 }
 
 function Set-RunProgress {

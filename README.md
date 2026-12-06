@@ -206,8 +206,28 @@ Exemple de demande (`demande.json`, UTF-8) :
   (`canApply`, `blockers`) : une vérification en échec bloque, une vérification à surveiller
   avertit. Avec `-OutFile`, le plan est écrit pour `apply` ; il vaut 4 heures, pour ce poste et ce
   mode, et porte une empreinte. Rien n'est installé ni réparé.
-- `apply` et `status` sont annoncés par `help` et arrivent à l'étape suivante ; en attendant, ils
-  répondent « pas encore disponible » (code 2), et tout plan est `canApply: false`.
+- `apply` exécute un plan écrit par `plan`. Le fichier n'est pas cru sur parole : sa demande est
+  revalidée avec le catalogue actuel, le poste est relevé de nouveau et le plan reconstruit ; le
+  mode, l'expiration, le poste, l'empreinte (poste, `config.json`, catalogue, actions) et les
+  blocages sont contrôlés **avant toute modification** (code 3 sinon : refaire `inspect` puis
+  `plan`). Seul le plan reconstruit est exécuté. En mode réel, il faut une console
+  administrateur ; le dossier des journaux de la clé doit être inscriptible ; une seule préparation
+  à la fois sur le poste (verrou commun avec la fenêtre) ; le technicien voit le plan reconstruit et
+  tape `oui` pour lancer. Sans console interactive (`-NonInteractive`, entrée redirigée), `apply`
+  refuse (code 3). En simulation (`-Simulation`), ni confirmation, ni droits, ni verrou. L'avancement
+  s'affiche sur la sortie d'erreur ; aucun redémarrage n'est jamais lancé.
+- `status` relit l'état d'une exécution, écrit sur la clé (`logs\cli\<runId>.json`) au début et à
+  la fin de chaque action : `completed`, `running`, `interrupted` (processus arrêté en cours de
+  route : l'action en cours a une fin inconnue) ou `unknown`. Après une interruption, vérifier
+  l'état réel du poste (Programmes et fonctionnalités, journal) avant de refaire `inspect` et `plan`.
+
+```powershell
+powershell.exe -NoProfile -File .\FastPrepare.Cli.ps1 -Action apply -PlanFile .\plan.json -Format Text
+powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action status -RunId <runId> -Format Json
+```
+
+La CLI exécute aujourd'hui l'installation des logiciels du catalogue et l'export de l'inventaire ;
+le reste se fait depuis la fenêtre (`help` donne la matrice des capacités).
 
 En `-Format Json` (défaut), la sortie standard porte un seul document JSON UTF-8, même en cas
 d'erreur ; les diagnostics vont sur la sortie d'erreur. Codes de sortie : `0` réussi, `2` commande

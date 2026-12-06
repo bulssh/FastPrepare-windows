@@ -65,6 +65,42 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
         }
     }
 
+    It 'verrou commun avec la CLI (DEC41) : en mode réel, Lancer est refusé si un apply tourne ; verrou rendu en cas d''abandon' {
+        InModuleScope FastPrepare.UI -Parameters @{ Snapshot = $script:BuildSnapshot } {
+            param($Snapshot)
+            $script:Snapshot = $Snapshot
+            $savedMode = $script:Context.Mode
+            try {
+                $script:Context.Mode = 'Real'
+                Mock New-ExecutionPlan { [pscustomobject]@{ Actions = @(); Warnings = @(); StepCount = 18 } }
+                Mock Show-LaunchMessage { if ($Button -eq 'YesNo') { 'Yes' } else { 'OK' } }
+                Mock Start-ExecutionPlan { throw 'ouverture du runspace impossible' }
+                Mock Exit-PreparationLock { }
+
+                # Verrou déjà pris (apply en cours) : message, rien n'est lancé.
+                Mock Enter-PreparationLock { [pscustomobject]@{ Acquired = $false; Abandoned = $false; Mutex = $null } }
+                Invoke-Launch
+                Should -Invoke Start-ExecutionPlan -Times 0
+                Should -Invoke Show-LaunchMessage -Times 1 -ParameterFilter { $Button -eq 'OK' -and $Text -match 'déjà en cours' }
+                $script:PreparationLock | Should -BeNullOrEmpty
+                $script:Running | Should -BeFalse
+
+                # Verrou libre, lancement en échec avant le travail : verrou rendu.
+                Mock Enter-PreparationLock { [pscustomobject]@{ Acquired = $true; Abandoned = $false; Mutex = 'verrou de test' } }
+                { Invoke-Launch } | Should -Throw '*runspace*'
+                Should -Invoke Exit-PreparationLock -Times 1
+                $script:PreparationLock | Should -BeNullOrEmpty
+
+                # Confirmation refusée : le verrou n'est même pas demandé.
+                Mock Show-LaunchMessage { 'No' }
+                Mock Enter-PreparationLock { throw 'verrou demandé sans confirmation' }
+                { Invoke-Launch } | Should -Not -Throw
+            } finally {
+                $script:Context.Mode = $savedMode
+            }
+        }
+    }
+
     It 'parité fenêtre et CLI (DEC41) : mêmes logiciels cochés et même demande = mêmes actions, même ordre' {
         $catalog = @((Read-SoftwareCatalog -Path (Join-Path (Get-RepoRoot) 'tests\Fixtures\software.cli.json')).Entries)
         InModuleScope FastPrepare.UI -Parameters @{ Catalog = $catalog; Snapshot = (New-TestSnapshot) } {

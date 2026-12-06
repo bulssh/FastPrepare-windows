@@ -1231,6 +1231,60 @@ propriétaire du projet. Une branche par lot, chaînées dans l'ordre ci-dessous
   parité fenêtre et CLI (mêmes logiciels cochés et même demande = mêmes actions, même ordre), vrai
   processus sur une copie de l'outil (JSON invalide, fichier absent).
 
+### Interface en ligne de commande (DEC41) — étape 3 : apply et status
+
+Décisions de Yanis (06/12) : confirmation en tapant `oui` dans la console ; verrou commun pris par
+la fenêtre pendant l'exécution réelle seulement ; clé en lecture seule = `apply` réel refusé
+(l'état reste toujours sur la clé) ; `apply -Simulation` suit la règle de la fenêtre (ni
+confirmation, ni droits, ni verrou).
+
+- Plan soumis = entrée non fiable (`Core/Public/CliRun.ps1`, `ConvertFrom-CliPlanText`) : seuls
+  l'identifiant, l'expiration, le mode, le poste, la demande et l'empreinte sont repris ; ses actions
+  ne sont jamais exécutées. Fichier illisible ou mal formé : code 2 (`invalidPlan`).
+- Refus avant toute modification, code 3 (`Get-CliApplyRefusal` et `Invoke-CliApply`), dans cet
+  ordre : mode différent (`modeMismatch`), plan expiré (`planExpired`), demande refusée par le
+  catalogue actuel (`planRejected`) ; en mode réel : droits (`notAdministrator`), dossier des
+  journaux de la clé non inscriptible (`stateUnavailable`), verrou pris (`busy`). Puis relevé frais
+  et plan reconstruit par le moteur : autre poste (`targetMismatch`), empreinte différente
+  (`planStale`), blocage (`blocked`) ; en mode réel enfin : pas de console interactive
+  (`confirmationUnavailable`) ou réponse autre que `oui` (`confirmationRefused`).
+- Verrou commun (`Infrastructure/Runtime/CliRuntime.ps1`) : mutex nommé `Global\FastPrepare.Preparation`,
+  rien d'écrit sur le poste, rendu par le fil qui l'a pris. La fenêtre le prend après la confirmation
+  de Lancer (mode réel) et le rend à la fin ou à l'abandon (`Complete-Launch`) ; si un `apply`
+  tourne, Lancer est refusé avec un message. Un verrou abandonné (arrêt brutal) est repris et signalé.
+- État durable : `logs\cli\<runId>.json` sur la clé (dossier des journaux), écrit avant l'exécution,
+  au début et à la fin de chaque action (`-OnActionEvent` du moteur, appel protégé), puis à la fin ;
+  fichier temporaire écrit jusqu'au disque puis remplacement (copie si le système de fichiers ne
+  sait pas remplacer). L'état porte l'identité du processus (numéro et heure de démarrage), jamais
+  publiée.
+- `status` : `-RunId` doit être un GUID (aucun autre fichier lisible par ce biais) ; `completed`,
+  `running` (processus toujours là), `interrupted` (processus arrêté sans état final : l'action en
+  cours passe en `unknown`) ou `unknown` (processus non vérifiable). Code 0 dès que l'état est lu ;
+  exécution inconnue : code 2 ; état illisible : code 5.
+- Bilan : état public par action (`succeeded`, `failed`, `launched`, `review`, `skipped`,
+  `simulated`), motif public (liens masqués), `rebootRequired` et `rebootStarted` (toujours faux) ;
+  code 0 si chaque action a un résultat confirmé, sinon 4.
+- Sortie standard protégée pendant `apply` (`Protect-CliStandardOutput`) : un installateur lancé
+  sans capture hérite de la sortie standard du processus ; elle pointe sur la sortie d'erreur, le
+  JSON part sur le flux d'origine.
+- Capacités : `export-inventory` et `install-software` passent à `executable` ; les autres étapes
+  restent dans la fenêtre (assistants, session ouverte, secrets).
+- Tests : règles pures (lecture du plan, refus, verdict, état relu), `apply` de bout en bout avec
+  moteur remplacé (aucun point de mutation réel atteint) : réussite et relecture par `status`, état
+  écrit à chaque étape, échec / lancée / à vérifier (code 4), simulation, onze refus (code 3, moteur
+  jamais appelé, aucun état écrit), verrou rendu sur défaillance ; verrou sous un nom de test, écriture
+  de l'état, identité de processus ; verrou côté fenêtre ; vrai processus (plan expiré, code 3 avant
+  tout relevé ; exécution inconnue). Exécution réelle : vérifiée dans la VM.
+- Invite de confirmation : le plan revérifié est affiché avec le numéro et l'échéance du fichier
+  soumis (le technicien relit le plan qu'il a en main ; l'empreinte est la même, sinon `planStale`).
+  La confirmation n'est possible que dans une console du poste : une session SSH n'est pas
+  interactive pour Windows (`confirmationUnavailable`).
+- Recette dans la VM (06/12, mode réel, instantané restauré ensuite) : apply non interactif
+  (`confirmationUnavailable`), verrou tenu par un autre processus (`busy`), réponse `non`
+  (`confirmationRefused`), apply réel confirmé (7-Zip installé, code 0), apply arrêté brutalement
+  pendant une installation (`status` : `interrupted`, action en cours `unknown`), simulation
+  (code 0) ; aucun fichier temporaire laissé.
+
 ---
 
 ## 10. Recettes d'extension — ajouter une fonctionnalité

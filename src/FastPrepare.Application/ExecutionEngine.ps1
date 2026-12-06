@@ -13,12 +13,16 @@ function Invoke-ExecutionPlan {
         vérifiée : DEC35), 'Review' (à vérifier : entrée orpheline…, motif dans Error), 'Failed' ou
         'Skipped' (étape pas encore disponible en
         mode réel : signalée, jamais exécutée à moitié).
+        -OnActionEvent : appelé avec ('start', action) avant chaque action et ('end', action,
+        résultat) après (suivi durable de la CLI). Son échec est noté au journal, sans arrêter
+        l'exécution.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]$Plan,
         [Parameter(Mandatory)]$Context,
-        [hashtable]$StepCatalog
+        [hashtable]$StepCatalog,
+        [scriptblock]$OnActionEvent
     )
 
     if (-not $StepCatalog) { $StepCatalog = Get-RegisteredStep }
@@ -37,6 +41,7 @@ function Invoke-ExecutionPlan {
         Publish-RunProgress -Log $log -Current $action.Index -Total $actions.Count -Label $action.Label
         $started = Get-Date
         $result = [pscustomobject]@{ Action = $action; Outcome = $null; Error = $null; RebootRequired = $false; Duration = [TimeSpan]::Zero }
+        Invoke-ActionEvent -Handler $OnActionEvent -Log $log -Name 'start' -Action $action
 
         if ($simulation) {
             $level = if ($action.Interactive) { 'ATTN' } else { 'SIMU' }
@@ -81,6 +86,7 @@ function Invoke-ExecutionPlan {
         }
         $result.Duration = (Get-Date) - $started
         $results.Add($result)
+        Invoke-ActionEvent -Handler $OnActionEvent -Log $log -Name 'end' -Action $action -Result $result
         # Dernière action à suivre à l'écran passée (DEC39) : le technicien peut partir.
         if ($action.Interactive -and $action.Index -eq $lastInteractive -and $action.Index -lt $actions.Count) {
             Write-RunLog -Log $log -Level ATTN -Message ('Actions à suivre à l''écran terminées : vous pouvez laisser le poste ({0} action(s) restante(s), sans intervention).' -f ($actions.Count - $action.Index))
@@ -101,6 +107,17 @@ function Start-ExecutionPlan {
     return Start-BackgroundWork -Name 'execution' -ModulePath $Context.ModulePaths -Argument @($Plan, $Context) -ScriptBlock {
         param($Plan, $Context)
         Invoke-ExecutionPlan -Plan $Plan -Context $Context
+    }
+}
+
+function Invoke-ActionEvent {
+    <# Appelle le suivi d'action (-OnActionEvent) ; un échec du suivi est noté au journal, jamais propagé. #>
+    param([scriptblock]$Handler, $Log, [string]$Name, $Action, $Result)
+    if (-not $Handler) { return }
+    try {
+        $null = & $Handler $Name $Action $Result
+    } catch {
+        Write-RunLog -Log $Log -Level ATTN -Message ('Suivi de l''exécution impossible ({0}, action {1}) : {2}' -f $Name, $Action.Index, $_.Exception.Message)
     }
 }
 

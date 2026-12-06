@@ -72,11 +72,11 @@ section, un logiciel : `docs/architecture_plan.md` §10.
 | `tools\Invoke-TestsCi.ps1` | Tous les tests, un processus par fichier, délai maximal (méthode recommandée) |
 | `tools\Invoke-Tests.ps1` | Tous les tests dans un seul processus |
 | `tools\Invoke-VmCheck.ps1` | Sur un poste de test : relevé réel en lecture, simulation complète, construction de la fenêtre ; écrit `resultat-vm.txt` |
-| `FastPrepare.Cli.ps1 -Action help` | Ligne de commande (DEC41) : contrat JSON ; `inspect` relève le poste et `plan -RequestFile` construit le plan, en lecture seule ; `apply`, `status` à venir |
+| `FastPrepare.Cli.ps1 -Action help` | Ligne de commande (DEC41) : contrat JSON ; `inspect` relève le poste et `plan -RequestFile` construit le plan, en lecture seule ; `apply -PlanFile` l'exécute après contrôles et confirmation (`oui`, mode réel), `status -RunId` relit l'état écrit sur la clé ; verrou commun avec la fenêtre |
 | `Lancer.cmd -Simulation` | L'outil, sans rien modifier (**toujours ce mode-là hors VM** : sans paramètre, l'outil s'ouvre en mode réel) |
 
 L'intégration continue (`.github/workflows/ci.yml`, Windows PowerShell 5.1) lance les trois premières
-à chaque envoi sur `main`. État au 6 décembre 2026 : 2 266 tests, lint sans constat, vérification sans
+à chaque envoi sur `main`. État au 6 décembre 2026 : 2 340 tests, lint sans constat, vérification sans
 fenêtre réussie sur le poste de développement.
 
 ## Pièges déjà rencontrés

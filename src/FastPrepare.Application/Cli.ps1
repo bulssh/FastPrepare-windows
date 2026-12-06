@@ -11,6 +11,7 @@ function Invoke-CliCommand {
         { ExitCode, Format, Envelope, Diagnostics } (Diagnostics : lignes pour stderr).
         -Parameter : paramètres fournis (nom → valeur), hors Action et Format.
         -Unknown : arguments non reconnus de la ligne de commande.
+        -Progress : appelé avec une ligne de texte pendant apply (avancement, pour stderr).
     #>
     [CmdletBinding()]
     param(
@@ -18,7 +19,8 @@ function Invoke-CliCommand {
         [AllowEmptyString()][AllowNull()][string]$Action,
         [AllowEmptyString()][AllowNull()][string]$Format,
         [hashtable]$Parameter = @{},
-        [AllowEmptyCollection()][string[]]$Unknown = @()
+        [AllowEmptyCollection()][string[]]$Unknown = @(),
+        [scriptblock]$Progress
     )
 
     $diagnostics = New-Object System.Collections.Generic.List[string]
@@ -41,6 +43,8 @@ function Invoke-CliCommand {
     }
 
     $context = $null
+    # apply et status y déposent leur contexte : le journal reste utilisable en cas de défaillance.
+    $holder = @{ Context = $null }
     try {
         switch ($definition.Name) {
             'help' {
@@ -96,9 +100,16 @@ function Invoke-CliCommand {
                 return New-CliOutcome -ExitCode (Get-CliExitCode -Name Success) -Format $outputFormat -Diagnostics $diagnostics -Envelope (
                     New-CliEnvelope -Action 'plan' -Result $document -Warnings @($document.warnings) -PlanId $document.planId)
             }
+            'apply' {
+                return (Invoke-CliApply -Root $Root -Parameter $Parameter -Format $outputFormat -Diagnostics $diagnostics -Progress $Progress -Holder $holder)
+            }
+            'status' {
+                return (Invoke-CliStatus -Root $Root -Parameter $Parameter -Format $outputFormat -Diagnostics $diagnostics -Holder $holder)
+            }
         }
     } catch {
         # Détail au journal et sur stderr ; la réponse ne porte qu'un message public.
+        if (-not $context -and $holder.Context) { $context = $holder.Context }
         $detail = $_.Exception.Message
         $diagnostics.Add(('Défaillance interne : {0}' -f $detail))
         if ($context) { Write-RunLog -Log $context.Log -Level ERREUR -Message ('CLI : défaillance interne ({0}) : {1}' -f $definition.Name, $detail) }
@@ -316,6 +327,20 @@ function New-CliPlanDocument {
         [Parameter(Mandatory)]$Context,
         [Parameter(Mandatory)][string]$Root
     )
+    return (New-CliExecutionPlan -Request $Request -Snapshot $Snapshot -Context $Context -Root $Root).Document
+}
+
+function New-CliExecutionPlan {
+    <#
+        Construit le plan de la CLI : { ExecutionPlan (plan du moteur, seul exécuté par apply),
+        Document (projection publique, voir New-CliPlanDocument) }.
+    #>
+    param(
+        [Parameter(Mandatory)]$Request,
+        [Parameter(Mandatory)]$Snapshot,
+        [Parameter(Mandatory)]$Context,
+        [Parameter(Mandatory)][string]$Root
+    )
     $selection = ConvertTo-CliSelection -Request $Request
     $plan = New-ExecutionPlan -Selection $selection -Snapshot $Snapshot -Context $Context
     $mode = [string]$Context.Mode
@@ -378,7 +403,7 @@ function New-CliPlanDocument {
         })
 
     $created = (Get-Date).ToUniversalTime()
-    return [ordered]@{
+    $document = [ordered]@{
         kind             = 'FastPrepare.CliPlan'
         contractVersion  = $contractVersion
         planId           = [guid]::NewGuid().ToString()
@@ -396,4 +421,314 @@ function New-CliPlanDocument {
         fingerprintScope = @('contractVersion', 'mode', 'target', 'request', 'configSha256', 'software', 'actions')
         planFile         = $null
     }
+    return [pscustomobject]@{ ExecutionPlan = $plan; Document = $document }
+}
+
+function Get-CliNow {
+    <# Date courante UTC au format de la CLI. #>
+    return (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+}
+
+function Invoke-CliApply {
+    <#
+        Action apply. Le plan fourni est une entrée non fiable : sa demande est revalidée avec le
+        catalogue courant, le poste est relevé de nouveau et le plan reconstruit par le moteur ;
+        seul ce plan reconstruit est confirmé puis exécuté. Tout refus a lieu avant la moindre
+        modification (code 3). Mode réel : droits administrateur, dossier des journaux de la clé
+        inscriptible, verrou commun avec la fenêtre, confirmation dans la console du technicien.
+        L'état est écrit sur la clé (logs\cli\<runId>.json) avant l'exécution, au début et à la fin
+        de chaque action, puis à la fin. Jamais de redémarrage automatique.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [hashtable]$Parameter,
+        [string]$Format,
+        $Diagnostics,
+        [scriptblock]$Progress,
+        [hashtable]$Holder
+    )
+    $planId = $null
+    $warnings = New-Object System.Collections.Generic.List[string]
+    $stop = {
+        param($exitName, $code, $message)
+        $Diagnostics.Add($message)
+        if ($Holder.Context) { Write-RunLog -Log $Holder.Context.Log -Level ATTN -Message ('CLI : apply refusé ({0}) : {1}' -f $code, $message) }
+        New-CliOutcome -ExitCode (Get-CliExitCode -Name $exitName) -Format $Format -Diagnostics $Diagnostics -Envelope (
+            New-CliEnvelope -Action 'apply' -ErrorCode $code -ErrorMessage $message -Warnings @($warnings.ToArray()) -PlanId $planId)
+    }
+
+    $planFile = Read-CliInputFile -Path ([string]$Parameter.PlanFile) -Label 'Plan'
+    if ($planFile.Error) { return (& $stop 'Invalid' 'invalidPlan' $planFile.Error) }
+    $parsedPlan = ConvertFrom-CliPlanText -Text $planFile.Text
+    if (@($parsedPlan.Errors).Count -gt 0) { return (& $stop 'Invalid' 'invalidPlan' ('Plan refusé : ' + (@($parsedPlan.Errors) -join ' ; '))) }
+    $plan = $parsedPlan.Plan
+    $planId = $plan.PlanId
+
+    $context = New-CliContext -Root $Root -Diagnostics $Diagnostics -RequestedMode (Get-CliRequestedMode -Parameter $Parameter)
+    $Holder.Context = $context
+    $real = ($context.Mode -eq 'Real')
+    Write-RunLog -Log $context.Log -Message ('CLI : apply du plan {0} ({1}), mode {2}' -f $planId, $planFile.Path, $context.Mode)
+
+    $refusal = Get-CliApplyRefusal -Plan $plan -Mode ([string]$context.Mode) -Now (Get-Date)
+    if ($refusal) { return (& $stop 'Refused' $refusal.Code $refusal.Message) }
+    $request = ConvertFrom-CliRequestText -Text $plan.RequestText -Catalog @($context.SoftwareCatalog)
+    if (@($request.Errors).Count -gt 0) {
+        return (& $stop 'Refused' 'planRejected' ('Demande du plan refusée avec le catalogue actuel : {0} : refaire le plan.' -f (@($request.Errors) -join ' ; ')))
+    }
+
+    $lock = $null
+    if ($real) {
+        if (-not (Test-Administrator)) {
+            return (& $stop 'Refused' 'notAdministrator' 'Mode réel : droits administrateur requis (console ouverte avec « Exécuter en tant qu''administrateur »). Rien n''est lancé.')
+        }
+        if ($context.Log.IsFallback) {
+            return (& $stop 'Refused' 'stateUnavailable' ('Dossier des journaux de la clé non inscriptible ({0}) : l''état de l''exécution ne peut pas y être écrit. Rien n''est lancé.' -f $context.Log.RequestedFolder))
+        }
+        $lock = Enter-PreparationLock
+        if (-not $lock.Acquired) {
+            return (& $stop 'Refused' 'busy' 'Une préparation est déjà en cours sur ce poste (fenêtre FastPrepare ou autre apply) : attendre sa fin. Rien n''est lancé.')
+        }
+        if ($lock.Abandoned) {
+            $message = 'Verrou de préparation repris : une préparation précédente s''est arrêtée sans le rendre (arrêt brutal).'
+            $warnings.Add($message)
+            Write-RunLog -Log $context.Log -Level ATTN -Message ('CLI : ' + $message)
+        }
+    }
+    try {
+        $snapshot = Get-MachineSnapshot -Context $context
+        $built = New-CliExecutionPlan -Request $request.Request -Snapshot $snapshot -Context $context -Root $Root
+        $fresh = $built.Document
+        $refusal = Get-CliApplyRefusal -Plan $plan -Mode ([string]$context.Mode) -Now (Get-Date) -Fresh $fresh
+        if ($refusal) { return (& $stop 'Refused' $refusal.Code $refusal.Message) }
+        foreach ($warning in @($fresh.warnings)) { $warnings.Add([string]$warning) }
+
+        if ($real) {
+            if (-not (Test-CliInteractiveConsole)) {
+                return (& $stop 'Refused' 'confirmationUnavailable' 'Mode réel : la confirmation du technicien demande une console interactive (apply sans -NonInteractive, entrée et sortie d''erreur non redirigées). Rien n''est lancé.')
+            }
+            # Numéro et échéance du fichier relu par le technicien (le plan reconstruit a la même empreinte).
+            $fresh['planId'] = $planId
+            $fresh['expiresAt'] = $plan.ExpiresAt.ToString('yyyy-MM-ddTHH:mm:ssZ')
+            $shown = Format-CliText -Envelope (New-CliEnvelope -Action 'plan' -Result $fresh -Warnings @($fresh.warnings))
+            $prompt = "`r`n{0}`r`n`r`nPlan du fichier, revérifié sur ce poste à l'instant. Mode réel, aucun redémarrage automatique.`r`nTaper oui pour lancer (toute autre réponse annule) : " -f $shown
+            Write-RunLog -Log $context.Log -Message ('CLI : confirmation demandée au technicien ({0} action(s))' -f @($fresh.actions).Count)
+            $answer = Read-CliConfirmation -Prompt $prompt
+            if (([string]$answer).Trim() -ne 'oui') { return (& $stop 'Refused' 'confirmationRefused' 'Confirmation refusée par le technicien : rien n''est lancé.') }
+            Write-RunLog -Log $context.Log -Level OK -Message 'CLI : plan confirmé par le technicien dans sa console'
+        }
+
+        $runId = [guid]::NewGuid().ToString()
+        $statePath = Join-Path (Join-Path $context.Log.Folder 'cli') ($runId + '.json')
+        $state = New-CliRunState -RunId $runId -PlanId $planId -Document $fresh -Context $context -StatePath $statePath
+        try {
+            Save-CliRunState -State $state -Path $statePath
+        } catch {
+            return (& $stop 'Refused' 'stateUnavailable' ('État de l''exécution impossible à écrire sur la clé ({0}) : rien n''est lancé.' -f $_.Exception.Message))
+        }
+        $Diagnostics.Add(('Exécution {0} : état dans {1}' -f $runId, $statePath))
+        Write-RunLog -Log $context.Log -Message ('CLI : exécution {0}, état dans {1}' -f $runId, $statePath)
+
+        $tracker = @{ State = $state; Path = $statePath; Progress = $Progress; Total = @($state.actions).Count }
+        $null = Invoke-ExecutionPlan -Plan $built.ExecutionPlan -Context $context -OnActionEvent {
+            param($eventName, $eventAction, $eventResult)
+            Update-CliRunAction -Tracker $tracker -Name $eventName -Action $eventAction -Result $eventResult
+        }
+
+        $statuses = @($state.actions | ForEach-Object { [string]$_.status })
+        $state.runState = 'completed'
+        $state.outcome = Get-CliRunVerdict -Status $statuses
+        $state.endedAt = Get-CliNow
+        $state.updatedAt = $state.endedAt
+        $state.counts = Get-CliRunCount -Status $statuses
+        $state.rebootRequired = [bool](@($state.actions | Where-Object { $_.rebootRequired }).Count)
+        Save-CliRunState -State $state -Path $statePath
+        Write-RunLog -Log $context.Log -Level $(if ($state.outcome -eq 'succeeded') { 'OK' } else { 'ATTN' }) -Message ('CLI : exécution {0} terminée : {1}' -f $runId, $state.outcome)
+
+        $result = ConvertTo-CliRunResult -State $state -RunState 'completed' -Note 'Exécution terminée.' -StateFile $statePath
+        $exitName = if ($state.outcome -eq 'succeeded') { 'Success' } else { 'Incomplete' }
+        return New-CliOutcome -ExitCode (Get-CliExitCode -Name $exitName) -Format $Format -Diagnostics $Diagnostics -Envelope (
+            New-CliEnvelope -Action 'apply' -Result $result -Warnings @($warnings.ToArray()) -PlanId $planId -RunId $runId)
+    } finally {
+        if ($lock) { Exit-PreparationLock -Lock $lock }
+    }
+}
+
+function New-CliRunState {
+    <# État initial d'une exécution : toutes les actions du plan reconstruit en attente (pending). #>
+    param($RunId, $PlanId, $Document, $Context, $StatePath)
+    $identity = Get-CurrentProcessIdentity
+    $now = Get-CliNow
+    $actions = foreach ($action in @($Document.actions)) {
+        [ordered]@{
+            index          = [int]$action.index
+            stepId         = [string]$action.stepId
+            target         = [string]$action.target
+            softwareId     = $action.softwareId
+            status         = 'pending'
+            startedAt      = $null
+            endedAt        = $null
+            rebootRequired = $false
+            detail         = $null
+        }
+    }
+    $actions = @($actions)
+    return [ordered]@{
+        kind            = 'FastPrepare.CliRun'
+        contractVersion = $Document.contractVersion
+        runId           = $RunId
+        planId          = $PlanId
+        fingerprint     = $Document.fingerprint
+        mode            = [string]$Context.Mode
+        target          = $Document.target
+        runState        = 'running'
+        outcome         = $null
+        startedAt       = $now
+        updatedAt       = $now
+        endedAt         = $null
+        actions         = $actions
+        counts          = (Get-CliRunCount -Status @($actions | ForEach-Object { $_.status }))
+        rebootRequired  = $false
+        # Jamais lancé par l'outil : le redémarrage reste à faire à la main.
+        rebootStarted   = $false
+        journal         = [string]$Context.Log.FilePath
+        process         = [ordered]@{ id = $identity.Id; startTicks = $identity.StartTicks }
+    }
+}
+
+function Save-CliRunState {
+    <# Écrit l'état d'une exécution (JSON) sur la clé. #>
+    param([Parameter(Mandatory)]$State, [Parameter(Mandatory)][string]$Path)
+    Write-CliStateFile -Path $Path -Text ((ConvertTo-Json -InputObject $State -Depth 8) + "`r`n")
+}
+
+function Update-CliRunAction {
+    <# Suivi d'une action (début ou fin) : état mis à jour, écrit sur la clé, avancement publié. #>
+    param([hashtable]$Tracker, [string]$Name, $Action, $Result)
+    $entry = @($Tracker.State.actions | Where-Object { $_.index -eq [int]$Action.Index }) | Select-Object -First 1
+    if ($null -eq $entry) { return }
+    $now = Get-CliNow
+    if ($Name -eq 'start') {
+        $entry.status = 'running'
+        $entry.startedAt = $now
+        $line = 'Action {0}/{1} : {2}…' -f $entry.index, $Tracker.Total, $entry.target
+    } else {
+        $entry.status = ConvertTo-CliActionStatus -Outcome ([string]$Result.Outcome)
+        $entry.endedAt = $now
+        $entry.rebootRequired = [bool]$Result.RebootRequired
+        $entry.detail = switch ($entry.status) {
+            'launched' { 'lancée, se poursuit en arrière-plan : fin non vérifiée par l''outil' }
+            { @('failed', 'review', 'skipped') -contains $_ } { Protect-CliPublicText -Text ([string]$Result.Error) }
+            default { $null }
+        }
+        $line = 'Action {0}/{1} : {2}{3}' -f $entry.index, $Tracker.Total, $entry.status, $(if ($entry.detail) { ' — ' + $entry.detail } else { '' })
+    }
+    $Tracker.State.updatedAt = $now
+    $Tracker.State.counts = Get-CliRunCount -Status @($Tracker.State.actions | ForEach-Object { [string]$_.status })
+    Save-CliRunState -State $Tracker.State -Path $Tracker.Path
+    if ($Tracker.Progress) { & $Tracker.Progress $line }
+}
+
+function ConvertTo-CliRunResult {
+    <#
+        Projection publique d'un état d'exécution (apply, status) : sans l'identité du processus.
+        Exécution interrompue ou de fin inconnue : l'action en cours passe en unknown.
+    #>
+    param([Parameter(Mandatory)]$State, [string]$RunState, [string]$Note, [string]$StateFile)
+    $openEnded = @('interrupted', 'unknown') -contains $RunState
+    $actions = foreach ($action in @($State.actions)) {
+        $status = [string]$action.status
+        if ($openEnded -and $status -eq 'running') { $status = 'unknown' }
+        [ordered]@{
+            index          = [int]$action.index
+            stepId         = [string]$action.stepId
+            target         = [string]$action.target
+            softwareId     = $action.softwareId
+            status         = $status
+            startedAt      = $action.startedAt
+            endedAt        = $action.endedAt
+            rebootRequired = [bool]$action.rebootRequired
+            detail         = $action.detail
+        }
+    }
+    $actions = @($actions)
+    return [ordered]@{
+        runId          = [string]$State.runId
+        planId         = [string]$State.planId
+        mode           = [string]$State.mode
+        target         = [ordered]@{
+            hostName     = [string]$State.target.hostName
+            manufacturer = [string]$State.target.manufacturer
+            model        = [string]$State.target.model
+            serialNumber = [string]$State.target.serialNumber
+        }
+        runState       = $RunState
+        note           = $Note
+        outcome        = $State.outcome
+        startedAt      = $State.startedAt
+        updatedAt      = $State.updatedAt
+        endedAt        = $State.endedAt
+        actions        = $actions
+        counts         = (Get-CliRunCount -Status @($actions | ForEach-Object { $_.status }))
+        rebootRequired = [bool]$State.rebootRequired -or [bool](@($actions | Where-Object { $_.rebootRequired }).Count)
+        rebootStarted  = $false
+        journal        = [string]$State.journal
+        stateFile      = $StateFile
+    }
+}
+
+function Invoke-CliStatus {
+    <#
+        Action status : relit l'état d'une exécution sur la clé (dossier des journaux, sous-dossier
+        cli) et dit si elle est terminée, en cours, interrompue ou de fin inconnue. Seul un GUID est
+        accepté comme -RunId : aucun autre fichier ne peut être lu par ce biais.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [hashtable]$Parameter,
+        [string]$Format,
+        $Diagnostics,
+        [hashtable]$Holder
+    )
+    $runId = ([string]$Parameter.RunId).Trim()
+    $fail = {
+        param($exitName, $code, $message)
+        $Diagnostics.Add($message)
+        if ($Holder.Context) { Write-RunLog -Log $Holder.Context.Log -Level ATTN -Message ('CLI : status : {0}' -f $message) }
+        New-CliOutcome -ExitCode (Get-CliExitCode -Name $exitName) -Format $Format -Diagnostics $Diagnostics -Envelope (
+            New-CliEnvelope -Action 'status' -ErrorCode $code -ErrorMessage $message -RunId $(if (Test-CliRunId -RunId $runId) { $runId } else { $null }))
+    }
+    if (-not (Test-CliRunId -RunId $runId)) { return (& $fail 'Invalid' 'invalidArguments' '-RunId : identifiant d''exécution attendu (GUID renvoyé par apply).') }
+
+    $context = New-CliContext -Root $Root -Diagnostics $Diagnostics
+    $Holder.Context = $context
+    Write-RunLog -Log $context.Log -Message ('CLI : status de l''exécution {0}' -f $runId)
+
+    $folders = @(@($context.Log.RequestedFolder, $context.Log.Folder) | Where-Object { $_ } | Select-Object -Unique)
+    $path = $null
+    $text = $null
+    foreach ($folder in $folders) {
+        $candidate = Join-Path (Join-Path $folder 'cli') ($runId + '.json')
+        try {
+            $text = Read-CliStateFile -Path $candidate
+        } catch {
+            return (& $fail 'Internal' 'stateUnreadable' ('État de l''exécution illisible ({0}).' -f $candidate))
+        }
+        if ($null -ne $text) { $path = $candidate; break }
+    }
+    if ($null -eq $text) { return (& $fail 'Invalid' 'unknownRunId' ('Aucune exécution {0} dans le dossier des journaux ({1}).' -f $runId, ($folders -join ', '))) }
+
+    $state = $null
+    try { $state = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { $state = $null }
+    if (-not $state -or [string]$state.kind -cne 'FastPrepare.CliRun' -or [string]$state.runId -ne $runId) {
+        return (& $fail 'Internal' 'stateUnreadable' ('État de l''exécution illisible ou incohérent ({0}).' -f $path))
+    }
+    $alive = $null
+    if ([string]$state.runState -eq 'running' -and $state.process) {
+        $alive = Test-ProcessIdentity -Id ([int]$state.process.id) -StartTicks ([long]$state.process.startTicks)
+    }
+    $resolved = Resolve-CliRunState -RecordedState ([string]$state.runState) -ProcessAlive $alive
+    $result = ConvertTo-CliRunResult -State $state -RunState $resolved.RunState -Note $resolved.Note -StateFile $path
+    Write-RunLog -Log $context.Log -Message ('CLI : exécution {0} : {1}' -f $runId, $resolved.RunState)
+    return New-CliOutcome -ExitCode (Get-CliExitCode -Name Success) -Format $Format -Diagnostics $Diagnostics -Envelope (
+        New-CliEnvelope -Action 'status' -Result $result -PlanId ([string]$state.planId) -RunId $runId)
 }
