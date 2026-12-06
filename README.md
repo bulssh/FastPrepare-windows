@@ -21,6 +21,7 @@ puis lit le journal. Rien d'autre à installer : l'outil n'utilise que ce que Wi
 - [Utilisation](#utilisation)
 - [Profils entreprise](#profils-entreprise)
 - [Analyse de disque](#analyse-de-disque)
+- [Ligne de commande](#ligne-de-commande)
 - [Adapter l'outil à un parc](#adapter-loutil-à-un-parc)
 - [État du projet](#état-du-projet)
 - [Développement](#développement)
@@ -149,9 +150,10 @@ la clé en fin d'exécution si elle est redevenue accessible.
 
 Les réglages propres à un client — programmes Microsoft à retirer, Office, logiciels, sessions
 locales, liens RMM et antivirus, lecteurs réseau, imprimantes, domaine — s'enregistrent dans un
-**profil** : remplir les étapes, saisir le nom du client dans « Profil entreprise », **Enregistrer**.
-Le profil est écrit sur la clé (`profils\<nom>.json`) ; le choisir sur le poste suivant pré-remplit
-toutes les étapes.
+**profil** : remplir les étapes, puis, sur la page **Profils entreprise** (hors parcours), saisir le
+nom du client et **Créer le profil**, ou mettre à jour un profil existant. Le profil est écrit sur la
+clé (`profils\<nom>.json`) ; le choisir dans le menu latéral sur le poste suivant pré-remplit toutes
+les étapes.
 
 Un profil ne contient **jamais de mot de passe** : ils sont redemandés à chaque préparation, et
 **Lancer** reste grisé tant qu'il en manque un. Il contient en revanche les liens RMM et antivirus
@@ -172,6 +174,29 @@ tourne en arrière-plan et s'arrête à la demande. Elle ne supprime et ne modif
 le mode de l'outil.
 
 ![Page « Analyse de disque »](docs/images/analyse-disque.png)
+
+## Ligne de commande
+
+`FastPrepare.Cli.ps1`, à côté de `Lancer.cmd`, donne accès au même outil sans fenêtre, pour un agent
+ou un script : mêmes modules, même catalogue, même plan et même moteur.
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action help -Format Json
+powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action inspect -Format Json
+```
+
+- `help` décrit tout le contrat : actions, paramètres, codes de sortie, format de la demande et ce
+  que la CLI sait faire étape par étape. Il ne demande ni droits ni lecture du poste.
+- `inspect` relève le poste **en lecture seule** (rien n'est installé, réparé ni modifié) : identité,
+  état de chaque partie du relevé (`available`, `partial`, `unknown`, avec le motif, par exemple des
+  droits administrateur manquants), identifiants du catalogue utilisables dans une demande.
+- `plan`, `apply` et `status` sont annoncés par `help` et arrivent par étapes ; en attendant, ils
+  répondent « pas encore disponible » (code 2).
+
+En `-Format Json` (défaut), la sortie standard porte un seul document JSON UTF-8, même en cas
+d'erreur ; les diagnostics vont sur la sortie d'erreur. Codes de sortie : `0` réussi, `2` commande
+ou données invalides, `3` exécution refusée avant toute modification, `4` exécution incomplète,
+`5` défaillance interne.
 
 ## Adapter l'outil à un parc
 

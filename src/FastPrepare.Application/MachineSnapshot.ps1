@@ -47,20 +47,23 @@ function Get-MachineSnapshot {
         # État BitLocker du lecteur système (lecture seule) ; inconnu tant qu'il n'est pas lu.
         StartupApps         = @()
         BitLocker           = [pscustomobject]@{ Available = $false; ConversionStatus = $null; ProtectionStatus = $null; Reason = 'non relevé' }
+        # État de chaque partie du relevé (lue ou non) : { Id, Name, Available } ; utilisé par la CLI (inspect).
+        Parts               = @()
     }
+    $parts = New-Object System.Collections.Generic.List[object]
 
-    Invoke-SnapshotPart -Log $log -Name 'identification du poste' -Action {
+    Invoke-SnapshotPart -Log $log -Parts $parts -Id 'identity' -Name 'identification du poste' -Action {
         $snapshot.Identity = Get-MachineIdentity
         Write-RunLog -Log $log -Message ('Poste : {0} {1}, N/S {2}' -f $snapshot.Identity.Manufacturer, $snapshot.Identity.Model, $snapshot.Identity.Serial)
     }
 
-    Invoke-SnapshotPart -Log $log -Name 'état BitLocker' -Action {
+    Invoke-SnapshotPart -Log $log -Parts $parts -Id 'bitlocker' -Name 'état BitLocker' -Action {
         $snapshot.BitLocker = Get-BitLockerState
         $bitLocker = Format-BitLockerState -Available $snapshot.BitLocker.Available -ConversionStatus $snapshot.BitLocker.ConversionStatus -ProtectionStatus $snapshot.BitLocker.ProtectionStatus -Reason $snapshot.BitLocker.Reason
         Write-RunLog -Log $log -Message ('BitLocker (lecteur système) : {0}' -f $bitLocker.Text)
     }
 
-    Invoke-SnapshotPart -Log $log -Name 'détection de winget' -Action {
+    Invoke-SnapshotPart -Log $log -Parts $parts -Id 'winget' -Name 'détection de winget' -Action {
         $snapshot.WingetAvailable = Test-Winget
         if ($snapshot.WingetAvailable) { Write-RunLog -Log $log -Level OK -Message 'Winget détecté' }
         else { Write-RunLog -Log $log -Level ATTN -Message 'Winget introuvable : il sera réenregistré avant les installations' }
@@ -69,7 +72,7 @@ function Get-MachineSnapshot {
     # Source utilisable pour le compte qui exécute l'outil (itération 10) : un problème est signalé
     # dès le démarrage plutôt que découvert pendant un test ou une installation.
     if ($snapshot.WingetAvailable) {
-        Invoke-SnapshotPart -Log $log -Name 'source winget' -Action {
+        Invoke-SnapshotPart -Log $log -Parts $parts -Id 'wingetSource' -Name 'source winget' -Action {
             # Lecture seule : aucune réparation au relevé, même en mode réel (audit BUG-001).
             $source = Test-WingetSource -Source 'winget' -Log $log
             $snapshot.WingetSourceReady = $source.Ready
@@ -79,35 +82,36 @@ function Get-MachineSnapshot {
     }
 
     # Applications au démarrage (point C2) : tout le poste et la session ouverte.
-    Invoke-SnapshotPart -Log $log -Name 'applications au démarrage' -Action {
+    Invoke-SnapshotPart -Log $log -Parts $parts -Id 'startupApps' -Name 'applications au démarrage' -Action {
         $user = Get-InteractiveUser
         $profilePath = if ($user) { Get-UserProfilePath -Sid $user.Sid } else { $null }
         $snapshot.StartupApps = @(Get-StartupApp -UserSid $(if ($user) { $user.Sid } else { '' }) -UserProfilePath $profilePath | Sort-Object -Property Name)
     }
-    Invoke-SnapshotPart -Log $log -Name 'liste des logiciels' -Action {
+    Invoke-SnapshotPart -Log $log -Parts $parts -Id 'installedSoftware' -Name 'liste des logiciels' -Action {
         $snapshot.Software = @(Get-InstalledSoftwareView)
         $notSilent = @($snapshot.Software | Where-Object { -not $_.Silent }).Count
         Write-RunLog -Log $log -Message ('{0} logiciels détectés, dont {1} sans désinstallation silencieuse' -f $snapshot.Software.Count, $notSilent)
     }
 
-    Invoke-SnapshotPart -Log $log -Name 'liste des sessions locales' -Action {
+    Invoke-SnapshotPart -Log $log -Parts $parts -Id 'localAccounts' -Name 'liste des sessions locales' -Action {
         $snapshot.LocalAccounts = Split-LocalAccount -Account @(Get-LocalAccount) -CurrentSid (Get-CurrentUserSid)
     }
 
-    Invoke-SnapshotPart -Log $log -Name 'liste des cartes réseau' -Action {
+    Invoke-SnapshotPart -Log $log -Parts $parts -Id 'networkAdapters' -Name 'liste des cartes réseau' -Action {
         $snapshot.Adapters = @(Get-PhysicalAdapter)
     }
 
-    Invoke-SnapshotPart -Log $log -Name 'emplacement des profils' -Action {
+    Invoke-SnapshotPart -Log $log -Parts $parts -Id 'profiles' -Name 'emplacement des profils' -Action {
         $snapshot.Profiles = Get-ProfileLocation
     }
 
-    Invoke-SnapshotPart -Log $log -Name 'dossier OneDrive' -Action {
+    Invoke-SnapshotPart -Log $log -Parts $parts -Id 'oneDriveFolder' -Name 'dossier OneDrive' -Action {
         $snapshot.OneDrive = Get-OneDriveFolderInfo -ProfilePath $env:USERPROFILE
     }
 
     $snapshot.SuggestedUtilityKey = Resolve-UtilityKey -Manufacturer $snapshot.Identity.Manufacturer -Utilities $Context.Config.Utilities
     $snapshot.InventoryText = Format-InventoryText -Serial $snapshot.Identity.Serial -Adapter $snapshot.Adapters
+    $snapshot.Parts = $parts.ToArray()
     return $snapshot
 }
 
@@ -139,10 +143,14 @@ function Get-InstalledSoftwareView {
 }
 
 function Invoke-SnapshotPart {
-    param($Log, [string]$Name, [scriptblock]$Action)
+    <# Exécute une partie du relevé ; un échec est écrit au journal et noté dans -Parts (Available = $false). #>
+    param($Log, $Parts, [string]$Id, [string]$Name, [scriptblock]$Action)
+    $available = $true
     try {
-        & $Action
+        $null = & $Action
     } catch {
+        $available = $false
         Write-RunLog -Log $Log -Level ERREUR -Message ("Détection impossible ({0}) : {1}" -f $Name, $_.Exception.Message)
     }
+    if ($null -ne $Parts) { $Parts.Add([pscustomobject]@{ Id = $Id; Name = $Name; Available = $available }) }
 }

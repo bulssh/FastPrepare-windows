@@ -1,0 +1,277 @@
+﻿<#
+    Contrat de l'interface en ligne de commande (FastPrepare.Cli.ps1, DEC41) : actions, paramètres,
+    codes de sortie, enveloppe JSON, demande v1 et matrice des capacités. Fonctions pures : le
+    contrat est la seule source de l'aide (action help) et des contrôles de paramètres.
+#>
+
+$script:CliContractVersion = 1
+
+# Actions du contrat. Available : câblée dans cette version (sinon refusée avec le code 2).
+$script:CliActions = @(
+    [ordered]@{ Name = 'help'; Available = $true; RequiresAdministrator = $false; ReadsMachine = $false
+        Parameters = @('Format'); Required = @()
+        Description = "Contrat de la CLI : actions, paramètres, codes de sortie, schéma de la demande, capacités. Ni droits administrateur, ni relevé du poste, ni journal."
+        Example = 'powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action help -Format Json' }
+    [ordered]@{ Name = 'inspect'; Available = $true; RequiresAdministrator = $false; ReadsMachine = $true
+        Parameters = @('Format'); Required = @()
+        Description = "Relevé du poste en lecture seule (rien n'est installé, réparé ni modifié) : identité, état de chaque partie du relevé, catalogue des logiciels, capacités. Écrit le journal habituel sur la clé. Certaines parties demandent les droits administrateur : leur état le dit."
+        Example = 'powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action inspect -Format Json' }
+    [ordered]@{ Name = 'plan'; Available = $false; RequiresAdministrator = $false; ReadsMachine = $true
+        Parameters = @('RequestFile', 'OutFile', 'Format'); Required = @('RequestFile')
+        Description = "Valide une demande, construit le plan ordonné et indique ce qui bloque son exécution ; le fichier produit (-OutFile) se soumet à apply."
+        Example = 'powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action plan -RequestFile .\demande.json -OutFile .\plan.json -Format Json' }
+    [ordered]@{ Name = 'apply'; Available = $false; RequiresAdministrator = $true; ReadsMachine = $true
+        Parameters = @('PlanFile', 'Format', 'Simulation', 'Real'); Required = @('PlanFile')
+        Description = "Reconstruit et contrôle le plan, demande la confirmation du technicien dans sa console, exécute et renvoie le bilan et un runId. Jamais de redémarrage automatique."
+        Example = 'powershell.exe -NoProfile -File .\FastPrepare.Cli.ps1 -Action apply -PlanFile .\plan.json -Format Text' }
+    [ordered]@{ Name = 'status'; Available = $false; RequiresAdministrator = $false; ReadsMachine = $false
+        Parameters = @('RunId', 'Format'); Required = @('RunId')
+        Description = "Dernier état enregistré d'une exécution : terminée, en cours, interrompue ou fin inconnue."
+        Example = 'powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action status -RunId <id> -Format Json' }
+)
+
+$script:CliParameters = @(
+    [ordered]@{ Name = 'Action'; Type = 'string'; Description = 'help, inspect, plan, apply ou status (obligatoire).' }
+    [ordered]@{ Name = 'Format'; Type = 'string'; Description = 'Json (défaut : un seul document JSON UTF-8 sur stdout) ou Text (lecture humaine).' }
+    [ordered]@{ Name = 'RequestFile'; Type = 'path'; Description = 'Demande JSON (plan).' }
+    [ordered]@{ Name = 'OutFile'; Type = 'path'; Description = 'Fichier où écrire le plan (plan, facultatif).' }
+    [ordered]@{ Name = 'PlanFile'; Type = 'path'; Description = 'Plan produit par plan (apply).' }
+    [ordered]@{ Name = 'RunId'; Type = 'string'; Description = 'Identifiant renvoyé par apply (status).' }
+    [ordered]@{ Name = 'Simulation'; Type = 'switch'; Description = 'apply : essai à blanc, rien n''est modifié.' }
+    [ordered]@{ Name = 'Real'; Type = 'switch'; Description = 'apply : mode réel (défaut : Execution.DefaultMode de config.json, comme la fenêtre).' }
+)
+
+$script:CliExitCodes = [ordered]@{
+    Success    = 0
+    Invalid    = 2
+    Refused    = 3
+    Incomplete = 4
+    Internal   = 5
+}
+
+# Liste et non table ordonnée : une table [ordered] indexée par un entier renvoie l'élément à cette position.
+$script:CliExitMeanings = @(
+    @{ Code = 0; Meaning = "Commande réussie. Pour apply : toutes les actions demandées ont un résultat confirmé." }
+    @{ Code = 2; Meaning = "Commande, paramètres ou données d'entrée invalides (dont une action prévue mais pas encore disponible)." }
+    @{ Code = 3; Meaning = "Exécution refusée avant toute modification : droits insuffisants, prérequis bloquant, plan périmé ou confirmation absente." }
+    @{ Code = 4; Meaning = "Exécution incomplète : au moins une action a échoué, est bloquée, se poursuit en arrière-plan ou est à vérifier." }
+    @{ Code = 5; Meaning = "Défaillance interne, ou résultat illisible (détail dans le journal et sur stderr)." }
+)
+
+# Capacités par étape (identifiant de StepOrder.ps1). Seules les étapes réellement câblées dans la
+# CLI y figurent ; toute autre étape est « unsupported » (à faire depuis la fenêtre).
+$script:CliStepSupport = @{}
+
+$script:CliCapabilityStatuses = [ordered]@{
+    plannable           = 'Planifiable par la CLI (plan), exécution non encore câblée.'
+    executable          = 'Planifiable et exécutable par la CLI sans assistant.'
+    interactionRequired = 'Prise en charge, mais demande une intervention à l''écran pendant l''exécution.'
+    unsupported         = 'Pas prise en charge par la CLI dans cette version : utiliser la fenêtre (Lancer.cmd).'
+}
+
+function Get-CliExitCode {
+    <# Code de sortie par nom : Success 0, Invalid 2, Refused 3, Incomplete 4, Internal 5. #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory)][ValidateSet('Success', 'Invalid', 'Refused', 'Incomplete', 'Internal')][string]$Name)
+    return [int]$script:CliExitCodes[$Name]
+}
+
+function Get-CliActionDefinition {
+    <# Définition d'une action du contrat (casse ignorée) ; $null si l'action est inconnue. #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][AllowNull()][string]$Name)
+    foreach ($definition in $script:CliActions) {
+        if ($definition.Name -eq ([string]$Name).Trim()) { return $definition }
+    }
+    return $null
+}
+
+function Get-CliArgumentError {
+    <#
+        Contrôle de la ligne de commande : action connue, format reconnu, paramètres permis et
+        obligatoires pour l'action, aucun argument en trop. Renvoie le message d'erreur, ou $null.
+        -Supplied : noms des paramètres fournis (hors Action) ; -Unknown : arguments non reconnus.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [AllowEmptyString()][AllowNull()][string]$Action,
+        [AllowEmptyString()][AllowNull()][string]$Format,
+        [AllowEmptyCollection()][string[]]$Supplied = @(),
+        [AllowEmptyCollection()][string[]]$Unknown = @()
+    )
+    $names = @($script:CliActions | ForEach-Object { $_.Name })
+    if (-not ([string]$Action).Trim()) { return ('Paramètre -Action manquant : {0}.' -f ($names -join ', ')) }
+    $definition = Get-CliActionDefinition -Name $Action
+    if (-not $definition) { return ("Action inconnue : '{0}'. Actions : {1}." -f $Action, ($names -join ', ')) }
+    if (@($Unknown).Count -gt 0) { return ('Argument(s) non reconnu(s) : {0}. Voir -Action help.' -f (@($Unknown) -join ' ')) }
+    if ($Format -and @('Json', 'Text') -notcontains $Format) { return ("Format inconnu : '{0}' (Json ou Text)." -f $Format) }
+    foreach ($name in @($Supplied)) {
+        if ($name -eq 'Format') { continue }
+        if (@($definition.Parameters) -notcontains $name) { return ("Paramètre -{0} sans objet pour l'action {1}." -f $name, $definition.Name) }
+    }
+    foreach ($name in @($definition.Required)) {
+        if (@($Supplied) -notcontains $name) { return ("Paramètre -{0} obligatoire pour l'action {1}." -f $name, $definition.Name) }
+    }
+    if (@($Supplied) -contains 'Simulation' -and @($Supplied) -contains 'Real') { return 'Les paramètres -Simulation et -Real sont incompatibles.' }
+    return $null
+}
+
+function New-CliEnvelope {
+    <#
+        Enveloppe de toute réponse : { schemaVersion, action, status ('ok' | 'error'), warnings,
+        error ($null ou { code, message }), result }. Les champs planId et runId s'ajoutent selon
+        l'action. Message d'erreur public uniquement : jamais une exception brute.
+    #>
+    [CmdletBinding()]
+    param(
+        [AllowEmptyString()][AllowNull()][string]$Action,
+        $Result = $null,
+        [AllowEmptyCollection()][string[]]$Warnings = @(),
+        [string]$ErrorCode,
+        [string]$ErrorMessage
+    )
+    $errorObject = $null
+    if ($ErrorCode) { $errorObject = [ordered]@{ code = $ErrorCode; message = $ErrorMessage } }
+    $definition = Get-CliActionDefinition -Name $Action
+    return [ordered]@{
+        schemaVersion = $script:CliContractVersion
+        action        = $(if ($definition) { $definition.Name } else { [string]$Action })
+        status        = $(if ($errorObject) { 'error' } else { 'ok' })
+        warnings      = @($Warnings)
+        error         = $errorObject
+        result        = $Result
+    }
+}
+
+function Get-CliCapability {
+    <#
+        Matrice des capacités : une ligne par étape d'exécution (-Step : objets { Id, Title,
+        Section } dans l'ordre d'exécution), avec son statut CLI et le champ de demande qui la pilote.
+        N'annonce une capacité que si elle est câblée (table $script:CliStepSupport).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Step)
+    $rank = 0
+    foreach ($item in @($Step)) {
+        $rank++
+        $support = $script:CliStepSupport[[string]$item.Id]
+        [ordered]@{
+            rank         = $rank
+            step         = [string]$item.Id
+            title        = [string]$item.Title
+            section      = [int]$item.Section
+            status       = $(if ($support) { $support.Status } else { 'unsupported' })
+            requestField = $(if ($support) { $support.RequestField } else { $null })
+        }
+    }
+}
+
+function Get-CliContract {
+    <# Document de l'action help : contrat complet, sans lecture du poste ni de la configuration. #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Capability = @())
+    $actions = foreach ($definition in $script:CliActions) {
+        [ordered]@{
+            name                  = $definition.Name
+            available             = $definition.Available
+            requiresAdministrator = $definition.RequiresAdministrator
+            readsMachine          = $definition.ReadsMachine
+            parameters            = @($definition.Parameters)
+            required              = @($definition.Required)
+            description           = $definition.Description
+            example               = $definition.Example
+        }
+    }
+    $parameters = foreach ($parameter in $script:CliParameters) {
+        [ordered]@{ name = $parameter.Name; type = $parameter.Type; description = $parameter.Description }
+    }
+    $exitCodes = foreach ($entry in $script:CliExitMeanings) { [ordered]@{ code = [int]$entry.Code; meaning = [string]$entry.Meaning } }
+    $statuses = foreach ($key in $script:CliCapabilityStatuses.Keys) { [ordered]@{ status = $key; meaning = $script:CliCapabilityStatuses[$key] } }
+    return [ordered]@{
+        contractVersion = $script:CliContractVersion
+        entryPoint      = 'FastPrepare.Cli.ps1'
+        shell           = 'Windows PowerShell 5.1 (powershell.exe)'
+        defaultFormat   = 'Json'
+        output          = 'Json : un seul document JSON UTF-8 sur stdout, y compris en cas d''erreur traitée ; diagnostics sur stderr. Text : lecture humaine.'
+        envelope        = [ordered]@{
+            schemaVersion = 'Version du contrat (entier).'
+            action        = 'Action demandée.'
+            status        = 'ok ou error : réussite de l''appel, pas du poste (voir result).'
+            warnings      = 'Avertissements (liste de textes).'
+            error         = 'null, ou { code, message } : message public, jamais une exception brute.'
+            result        = 'Données de l''action (null en cas d''erreur).'
+        }
+        actions         = @($actions)
+        parameters      = @($parameters)
+        exitCodes       = @($exitCodes)
+        request         = [ordered]@{
+            schemaVersion = 1
+            fields        = @(
+                [ordered]@{ name = 'schemaVersion'; type = 'integer'; required = $true; description = 'Toujours 1.' }
+                [ordered]@{ name = 'installSoftware'; type = 'string[]'; required = $false; description = 'Identifiants du catalogue à installer (inspect : result.catalog[].id).' }
+            )
+            rules         = @(
+                'On part d''une sélection vide : un champ absent n''active rien (ni case de la fenêtre, ni logiciel coché par défaut, ni réglage de config.json).'
+                'Validation stricte : propriété inconnue, type ou identifiant inconnu, identifiant en double = demande refusée (code 2).'
+                'Ni commande libre, ni script, ni argument d''installateur, ni URL : seuls les identifiants du catalogue sont acceptés.'
+            )
+            example       = [ordered]@{ schemaVersion = 1; installSoftware = @('7-zip', 'mozilla-firefox') }
+        }
+        capabilityStatuses = @($statuses)
+        capabilities    = @($Capability)
+    }
+}
+
+function Format-CliText {
+    <# Rendu lisible (format Text) d'une enveloppe : aide, relevé, ou erreur. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)]$Envelope)
+    $lines = New-Object System.Collections.Generic.List[string]
+    if ($Envelope.error) {
+        $lines.Add(('ERREUR ({0}) : {1}' -f $Envelope.error.code, $Envelope.error.message))
+    } elseif ($Envelope.action -eq 'help') {
+        $contract = $Envelope.result
+        $lines.Add(('FastPrepare — interface en ligne de commande (contrat v{0})' -f $contract.contractVersion))
+        $lines.Add('')
+        $lines.Add('Actions :')
+        foreach ($action in @($contract.actions)) {
+            $state = if ($action.available) { '' } else { ' [pas encore disponible]' }
+            $lines.Add(('  {0}{1} — {2}' -f $action.name, $state, $action.description))
+            $lines.Add(('      {0}' -f $action.example))
+        }
+        $lines.Add('')
+        $lines.Add('Paramètres :')
+        foreach ($parameter in @($contract.parameters)) { $lines.Add(('  -{0} : {1}' -f $parameter.name, $parameter.description)) }
+        $lines.Add('')
+        $lines.Add('Codes de sortie :')
+        foreach ($code in @($contract.exitCodes)) { $lines.Add(('  {0} : {1}' -f $code.code, $code.meaning)) }
+        $lines.Add('')
+        $lines.Add('Demande v1 (fichier JSON) :')
+        foreach ($field in @($contract.request.fields)) { $lines.Add(('  {0} ({1}) : {2}' -f $field.name, $field.type, $field.description)) }
+        foreach ($rule in @($contract.request.rules)) { $lines.Add(('  - {0}' -f $rule)) }
+    } elseif ($Envelope.action -eq 'inspect') {
+        $inspection = $Envelope.result
+        $machine = $inspection.machine
+        $lines.Add(('Poste : {0} — {1} {2}, N/S {3}' -f $machine.hostName, $machine.manufacturer, $machine.model, $machine.serialNumber))
+        $lines.Add(('Système : {0}' -f $machine.os))
+        $lines.Add(('Droits administrateur : {0}' -f $(if ($inspection.session.isAdministrator) { 'oui' } else { 'non' })))
+        $lines.Add(('Mode d''exécution par défaut : {0}' -f $inspection.session.defaultMode))
+        $lines.Add('')
+        $lines.Add('Relevé :')
+        foreach ($part in @($inspection.parts)) {
+            $reason = if ($part.reason) { ' — ' + $part.reason } else { '' }
+            $lines.Add(('  {0,-12} {1}{2}' -f $part.status, $part.label, $reason))
+        }
+        $lines.Add('')
+        $lines.Add('Catalogue (demande : installSoftware) :')
+        foreach ($entry in @($inspection.catalog)) { $lines.Add(('  {0,-20} {1}' -f $entry.id, $entry.label)) }
+        $lines.Add('')
+        $lines.Add('Capacités de la CLI :')
+        foreach ($capability in @($inspection.capabilities)) { $lines.Add(('  {0:00}. {1,-24} {2}' -f $capability.rank, $capability.step, $capability.status)) }
+    }
+    foreach ($warning in @($Envelope.warnings)) { $lines.Add(('ATTENTION : {0}' -f $warning)) }
+    return ($lines.ToArray() -join "`r`n")
+}

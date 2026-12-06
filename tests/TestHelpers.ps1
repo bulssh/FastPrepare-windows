@@ -49,6 +49,14 @@ function New-TestSnapshot {
         InventoryText       = 'N/S SN0000TEST'
         InventoryExport     = $export
         BitLocker           = [pscustomobject]@{ Available = $true; ConversionStatus = 0; ProtectionStatus = 0; Reason = $null }
+        StartupApps         = @()
+        Parts               = @(
+            [pscustomobject]@{ Id = 'identity'; Name = 'identification du poste'; Available = $true }
+            [pscustomobject]@{ Id = 'bitlocker'; Name = 'état BitLocker'; Available = $true }
+            [pscustomobject]@{ Id = 'winget'; Name = 'détection de winget'; Available = $true }
+            [pscustomobject]@{ Id = 'wingetSource'; Name = 'source winget'; Available = $true }
+            [pscustomobject]@{ Id = 'installedSoftware'; Name = 'liste des logiciels'; Available = $true }
+        )
     }
 }
 

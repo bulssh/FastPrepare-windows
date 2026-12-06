@@ -7,6 +7,8 @@
     PowerShellVersion = '5.1'
     FunctionsToExport = @(
         'New-AppContext',
+        'Invoke-CliCommand',
+        'ConvertTo-CliInspection',
         'Get-BackgroundModulePath',
         'Get-WingetSourceRepair',
         'Get-PreflightCheck',

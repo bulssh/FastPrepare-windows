@@ -33,7 +33,7 @@ if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
     throw 'PSScriptAnalyzer introuvable : Install-Module PSScriptAnalyzer -Scope CurrentUser'
 }
 $settings = Join-Path $PSScriptRoot 'PSScriptAnalyzerSettings.psd1'
-foreach ($path in @((Join-Path $root 'src'), (Join-Path $root 'tools'), (Join-Path $root 'Preparation.ps1'))) {
+foreach ($path in @((Join-Path $root 'src'), (Join-Path $root 'tools'), (Join-Path $root 'Preparation.ps1'), (Join-Path $root 'FastPrepare.Cli.ps1'))) {
     $results = Invoke-ScriptAnalyzer -Path $path -Recurse -Settings $settings
     foreach ($r in $results) {
         $relative = $r.ScriptPath.Substring($root.Length + 1)

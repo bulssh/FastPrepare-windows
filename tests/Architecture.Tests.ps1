@@ -10,7 +10,7 @@ BeforeDiscovery {
             @{ Path = $_.FullName; Name = $_.FullName.Substring($root.Length + 1) }
         }
     }
-    $allCode = @(Get-SourceFile $src) + @(@{ Path = (Join-Path $root 'Preparation.ps1'); Name = 'Preparation.ps1' })
+    $allCode = @(Get-SourceFile $src) + @(@{ Path = (Join-Path $root 'Preparation.ps1'); Name = 'Preparation.ps1' }) + @(@{ Path = (Join-Path $root 'FastPrepare.Cli.ps1'); Name = 'FastPrepare.Cli.ps1' })
     $nonUi = @(Get-SourceFile (Join-Path $src 'FastPrepare.Core')) + @(Get-SourceFile (Join-Path $src 'FastPrepare.Infrastructure')) + @(Get-SourceFile (Join-Path $src 'FastPrepare.Application'))
     $notInfrastructure = @(Get-SourceFile (Join-Path $src 'FastPrepare.Core')) + @(Get-SourceFile (Join-Path $src 'FastPrepare.Application')) + @(Get-SourceFile (Join-Path $src 'FastPrepare.UI'))
     $corePublic = @(Get-SourceFile (Join-Path $src 'FastPrepare.Core\Public'))

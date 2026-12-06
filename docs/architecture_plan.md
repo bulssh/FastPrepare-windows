@@ -1184,7 +1184,25 @@ propriétaire du projet. Une branche par lot, chaînées dans l'ordre ci-dessous
 | D1-D3 | Sessions présentes (groupe, activée, profil) ; motif d'erreur sous chaque champ ; bouton d'ajout pleine largeur. |
 | E1 | Page « Vérifications » avant le récapitulatif : tests en lecture seule (internet, disque, winget, liens, domaine, lecteurs, imprimantes), en tâche de fond ; un résultat devient « non testé » si la saisie change ; un échec avertit sans bloquer Lancer. Test d'architecture : aucune écriture dans `Preflight.ps1`. |
 | F1 | Bandeau pendant toute l'exécution (« vous pouvez laisser le poste » après les assistants), puis rappel Lenovo après le rapport final jusqu'à la fermeture de l'outil. |
+| Menu latéral (6/12) | Entrées et espacements resserrés : les dix entrées tiennent en 1280 × 720 sans défiler (test de mesure avec le mémo de `config.json`). |
 | Ergonomie (5/12) | Une action = un bouton, toujours en bas à droite : « Vérifier et lancer » retiré du menu latéral, « Tout tester » et « Lancer » dans le pied (Register-UiPageAction), bouton d'avancement « Récapitulatif → ». Profils entreprise : le menu latéral ne fait que choisir (« Aucun profil » = réglages par défaut) ; création et mise à jour sur la page « Profils entreprise », hors parcours (complète DEC27). |
+
+### Interface en ligne de commande (DEC41) — étape 1 : help et inspect
+
+- `FastPrepare.Cli.ps1` : lecture de la ligne de commande (sans `[CmdletBinding()]`, un argument
+  inconnu donne une erreur JSON, code 2), écriture de la réponse (octets UTF-8 si le flux est
+  redirigé), code de sortie ; enveloppe minimale si les modules sont introuvables (code 5).
+- `help` : contrat complet (actions disponibles ou annoncées, paramètres, codes de sortie, demande
+  v1, matrice des capacités par étape). Sans droits, sans configuration, sans relevé.
+- `inspect` : `Get-MachineSnapshot` (lecture seule, sans export d'inventaire ni réparation winget),
+  projeté champ par champ ; chaque partie du relevé est `available`, `partial` ou `unknown` avec un
+  motif public (le relevé note désormais l'état de chaque partie : `Snapshot.Parts`). Ni MAC, ni
+  chemin de profil, ni URL du catalogue.
+- Capacités : toutes les étapes `unsupported` tant que `plan` n'est pas câblé (rien n'est annoncé
+  sans être câblé).
+- Tests : contrat (Core), répartition et projection avec relevé simulé (Application), vrai processus
+  `powershell.exe -NonInteractive` pour `help` et les erreurs, y compris depuis un chemin avec
+  espaces et accents. `inspect` dans un vrai processus : vérifié dans la VM.
 
 ---
 
@@ -1288,6 +1306,7 @@ Une règle qui change le **contrat** (format du journal, ordre d'exécution du c
 | DEC38 | Outil constructeur lancé pour la mise à jour (audit SEC-002) : comment être sûr du binaire ? | Recherche dans les dossiers d'installation (Program Files, `C:\SWSetup`) **avant** le PATH ; **signature valide de l'éditeur attendu** (`Utilities.<clé>.Update.ExpectedSigner` : Dell, HP Inc, Lenovo, Fujitsu) vérifiée juste avant le lancement, sinon l'outil n'est pas lancé (action en échec). Noms à confirmer aux premières préparations sur de vrais postes. || DEC32 | Office : comment garantir la suppression et l'installation ? | **Contrôle après coup et RemoveMSI au bon endroit.** Microsoft ne documente `RemoveMSI` que dans un XML d'**installation** : quand Office MSI est à retirer et qu'une installation d'Office est prévue, le retrait est confié à l'XML d'installation (étape 7) ; sinon, l'XML de suppression le porte seul. Après l'ODT de suppression, l'outil relit le poste : Click-to-Run encore présent → étape en **échec** (produits cités) ; MSI encore inscrit → `ATTN` (retrait achevé au redémarrage final, ou à faire dans Paramètres › Applications). L'XML d'installation ajoute la langue de repli `en-us` à `MatchOS`. Vérifié par les tests seulement ; le retrait MSI n'a pas pu être essayé faute de support Office MSI. |
 | DEC39 | Désinstallations : faux échecs en cascade, entrées orphelines, assistants qui retiennent le technicien (préparations réelles de décembre 2026). | **Relecture juste avant chaque désinstallation** : entrée disparue = « déjà désinstallé par une action précédente » (réussi). **Résultat « à vérifier »** (`Review`, compté à part au rapport final, ni réussi ni échec), sans attente de 2 min, pour une entrée orpheline (programme de désinstallation introuvable) ou un msiexec 1605 dont l'entrée reste (installé pour un autre utilisateur). **Une seule action par logiciel** : les entrées que retire la tuile Applications Microsoft (Office Click-to-Run et MSI, Teams classique et Machine-Wide, OneDrive ; `Get-SoftwareManagedBy`) restent visibles dans la liste, mais ne s'y cochent pas. **Assistants en tête de toute l'exécution** (rang affiché : étape 5), puis « vous pouvez laisser le poste » au journal. Décisions du propriétaire du projet. |
 | DEC40 | Applications au démarrage (point C2, décembre 2026) : voir, et désactiver ? | **Voir et désactiver, comme le Gestionnaire des tâches**, sur décision du propriétaire du projet. Sources : clés `Run` du poste (64 et 32 bits), dossier Démarrage commun, et pour la session ouverte sa ruche `HKEY_USERS\<SID>` et son dossier Démarrage. Désactiver = écrire seulement la valeur `StartupApproved` (`03` + heure FILETIME), rien n'est supprimé, réactivable depuis Windows. Nouvelle étape `disable-startup-apps` (rang 18, la jonction au domaine passe au rang 19) ; l'état est relu après écriture. |
+| DEC41 | Interface en ligne de commande pour un agent ou un script (décembre 2026) : comment l'ajouter sans dédoubler l'outil ? | **`FastPrepare.Cli.ps1` à la racine, à côté de `Lancer.cmd`**, mêmes modules (sans `FastPrepare.UI`), même catalogue, même plan et même moteur. Actions `help`, `inspect`, `plan`, `apply`, `status` ; format `Json` (défaut : un seul document UTF-8 sur stdout, diagnostics sur stderr) ou `Text` ; codes de sortie 0 réussi, 2 invalide, 3 refusé avant modification, 4 incomplet, 5 interne. Contrat dans `Core/Public/CliContract.ps1`, répartition et projection publique dans `Application/Cli.ps1` (jamais de contexte, de paramètre d'action ni d'exception sérialisés). Décisions du propriétaire du projet (6/12) : `apply` suit la règle de mode de la fenêtre (réel par défaut, `-Simulation`) ; état de chaque exécution sur la clé, avec les journaux (DEC25) ; verrou commun à la fenêtre et à la CLI ; `inspect`, `plan`, `apply` et `status` écrivent le journal habituel (`help` ne lit ni la configuration ni le poste, il n'en écrit pas). Livrée par étapes : 1. `help` et `inspect` ; 2. `plan` ; 3. `apply` et `status` ; 4. livraison. |
 **Questions ouvertes** (à trancher avec le cahier des charges avant l'itération concernée) :
 
 | # | Question | Itération |

@@ -1,0 +1,124 @@
+﻿<#
+    Contrat de la CLI (DEC41) : paramètres, enveloppe, capacités, aide et rendu texte. Règles pures.
+#>
+BeforeAll {
+    . (Join-Path $PSScriptRoot '..\TestHelpers.ps1')
+    Import-FastPrepareModule Core
+}
+
+Describe 'Get-CliArgumentError' {
+    It 'action manquante, inconnue, argument en trop, format inconnu : refusés' {
+        Get-CliArgumentError -Action '' | Should -Match 'Action manquant'
+        Get-CliArgumentError -Action 'installer' | Should -Match "Action inconnue : 'installer'"
+        Get-CliArgumentError -Action 'help' -Unknown @('-Foo', 'bar') | Should -Match 'non reconnu.*-Foo bar'
+        Get-CliArgumentError -Action 'help' -Format 'Xml' | Should -Match 'Format inconnu'
+    }
+
+    It 'paramètre sans objet pour l''action, paramètre obligatoire absent, -Simulation avec -Real' {
+        Get-CliArgumentError -Action 'inspect' -Supplied @('RequestFile') | Should -Match '-RequestFile sans objet'
+        Get-CliArgumentError -Action 'plan' -Supplied @() | Should -Match '-RequestFile obligatoire'
+        Get-CliArgumentError -Action 'status' -Supplied @('Format') | Should -Match '-RunId obligatoire'
+        Get-CliArgumentError -Action 'apply' -Supplied @('PlanFile', 'Simulation', 'Real') | Should -Match 'incompatibles'
+    }
+
+    It 'appels valides : aucune erreur (casse du format et de l''action ignorée)' {
+        Get-CliArgumentError -Action 'help' | Should -BeNullOrEmpty
+        Get-CliArgumentError -Action 'INSPECT' -Format 'json' -Supplied @('Format') | Should -BeNullOrEmpty
+        Get-CliArgumentError -Action 'plan' -Supplied @('RequestFile', 'OutFile', 'Format') -Format 'Text' | Should -BeNullOrEmpty
+        Get-CliArgumentError -Action 'apply' -Supplied @('PlanFile', 'Simulation') | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'New-CliEnvelope' {
+    It 'réussite : status ok, error null, nom d''action normalisé' {
+        $envelope = New-CliEnvelope -Action 'Help' -Result @{ a = 1 }
+        $envelope.schemaVersion | Should -Be 1
+        $envelope.action | Should -Be 'help'
+        $envelope.status | Should -Be 'ok'
+        $envelope.error | Should -BeNullOrEmpty
+        @($envelope.warnings).Count | Should -Be 0
+        @($envelope.Keys) -join ',' | Should -Be 'schemaVersion,action,status,warnings,error,result'
+    }
+
+    It 'erreur : status error, { code, message }, aucun résultat' {
+        $envelope = New-CliEnvelope -Action 'xyz' -ErrorCode 'invalidArguments' -ErrorMessage 'non'
+        $envelope.status | Should -Be 'error'
+        $envelope.error.code | Should -Be 'invalidArguments'
+        $envelope.error.message | Should -Be 'non'
+        $envelope.result | Should -BeNullOrEmpty
+        $envelope.action | Should -Be 'xyz'
+    }
+}
+
+Describe 'Codes de sortie' {
+    It '0 réussi, 2 invalide, 3 refusé, 4 incomplet, 5 interne' {
+        Get-CliExitCode -Name Success | Should -Be 0
+        Get-CliExitCode -Name Invalid | Should -Be 2
+        Get-CliExitCode -Name Refused | Should -Be 3
+        Get-CliExitCode -Name Incomplete | Should -Be 4
+        Get-CliExitCode -Name Internal | Should -Be 5
+    }
+}
+
+Describe 'Get-CliCapability' {
+    It 'une ligne par étape, dans l''ordre ; rien n''est annoncé tant que rien n''est câblé' {
+        $steps = @(
+            [pscustomobject]@{ Id = 'export-inventory'; Title = 'Inventaire'; Section = 10 }
+            [pscustomobject]@{ Id = 'install-software'; Title = 'Logiciels'; Section = 8 }
+        )
+        $capabilities = @(Get-CliCapability -Step $steps)
+        $capabilities.Count | Should -Be 2
+        $capabilities[0].rank | Should -Be 1
+        $capabilities[1].step | Should -Be 'install-software'
+        $capabilities[1].section | Should -Be 8
+        foreach ($capability in $capabilities) {
+            $capability.status | Should -Be 'unsupported'
+            $capability.requestField | Should -BeNullOrEmpty
+        }
+    }
+}
+
+Describe 'Get-CliContract' {
+    BeforeAll { $script:Contract = Get-CliContract -Capability @([ordered]@{ rank = 1; step = 'export-inventory'; status = 'unsupported' }) }
+
+    It 'les cinq actions du contrat ; help et inspect disponibles, les autres annoncées comme non disponibles' {
+        @($script:Contract.actions | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect,plan,apply,status'
+        @($script:Contract.actions | Where-Object { $_.available } | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect'
+        ($script:Contract.actions | Where-Object { $_.name -eq 'help' }).requiresAdministrator | Should -BeFalse
+        ($script:Contract.actions | Where-Object { $_.name -eq 'apply' }).requiresAdministrator | Should -BeTrue
+    }
+
+    It 'codes de sortie, enveloppe, demande v1 avec exemple, statuts de capacité' {
+        @($script:Contract.exitCodes | ForEach-Object { $_.code }) -join ',' | Should -Be '0,2,3,4,5'
+        ($script:Contract.exitCodes | Where-Object { $_.code -eq 2 }).meaning | Should -Match 'invalides'
+        ($script:Contract.exitCodes | Where-Object { $_.code -eq 5 }).meaning | Should -Match '^Défaillance interne'
+        @($script:Contract.envelope.Keys) -join ',' | Should -Be 'schemaVersion,action,status,warnings,error,result'
+        $script:Contract.request.schemaVersion | Should -Be 1
+        @($script:Contract.request.fields | ForEach-Object { $_.name }) | Should -Contain 'installSoftware'
+        @($script:Contract.request.example.installSoftware) -join ',' | Should -Be '7-zip,mozilla-firefox'
+        @($script:Contract.capabilityStatuses | ForEach-Object { $_.status }) -join ',' | Should -Be 'plannable,executable,interactionRequired,unsupported'
+        @($script:Contract.capabilities).Count | Should -Be 1
+    }
+
+    It 'sérialisable en JSON et relisible (profondeur suffisante)' {
+        $json = ConvertTo-Json -InputObject (New-CliEnvelope -Action 'help' -Result $script:Contract) -Depth 12
+        $back = $json | ConvertFrom-Json
+        $back.result.request.example.installSoftware[1] | Should -Be 'mozilla-firefox'
+        $back.result.actions[0].parameters[0] | Should -Be 'Format'
+    }
+}
+
+Describe 'Format-CliText' {
+    It 'aide : actions, codes de sortie, demande' {
+        $text = Format-CliText -Envelope (New-CliEnvelope -Action 'help' -Result (Get-CliContract))
+        $text | Should -Match 'contrat v1'
+        $text | Should -Match 'plan \[pas encore disponible\]'
+        $text | Should -Match '5 : Défaillance interne'
+        $text | Should -Match 'installSoftware'
+    }
+
+    It 'erreur : code et message' {
+        Format-CliText -Envelope (New-CliEnvelope -Action 'xyz' -ErrorCode 'invalidArguments' -ErrorMessage 'Action inconnue') |
+            Should -Be 'ERREUR (invalidArguments) : Action inconnue'
+    }
+}
