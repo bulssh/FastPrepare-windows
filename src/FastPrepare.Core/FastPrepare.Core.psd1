@@ -6,6 +6,13 @@
     Description       = 'Règles pures de préparation de poste : aucun accès au système ni à WPF.'
     PowerShellVersion = '5.1'
     FunctionsToExport = @(
+        'Get-CliExitCode',
+        'Get-CliActionDefinition',
+        'Get-CliArgumentError',
+        'New-CliEnvelope',
+        'Get-CliCapability',
+        'Get-CliContract',
+        'Format-CliText',
         'Test-DefaultComputerName',
         'Test-ComputerNameConvention',
         'Format-BitLockerState',

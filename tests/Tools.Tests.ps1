@@ -17,7 +17,7 @@ Describe 'Build-Usb' {
 
         & $build -Destination $destination -SkipChecks 6>$null
 
-        foreach ($item in 'Lancer.cmd', 'Preparation.ps1', 'config.json', 'software.json', 'VERSION.txt', 'src\FastPrepare.Core\FastPrepare.Core.psd1', 'src\FastPrepare.UI\Xaml\MainWindow.xaml', 'logos') {
+        foreach ($item in 'Lancer.cmd', 'Preparation.ps1', 'FastPrepare.Cli.ps1', 'config.json', 'software.json', 'VERSION.txt', 'src\FastPrepare.Core\FastPrepare.Core.psd1', 'src\FastPrepare.UI\Xaml\MainWindow.xaml', 'logos') {
             Join-Path $destination $item | Should -Exist
         }
         foreach ($item in 'tests', 'docs', 'tools', '.git', 'README.md', 'src\obsolete') {

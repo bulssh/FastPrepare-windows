@@ -1,6 +1,6 @@
 ﻿<#
     Prépare une clé (ou un dossier) avec le strict nécessaire à l'exécution :
-    Lancer.cmd, Preparation.ps1, config.json, software.json, src\, logos\, packages\ et un dossier
+    Lancer.cmd, Preparation.ps1, FastPrepare.Cli.ps1 (ligne de commande), config.json, software.json, src\, logos\, packages\ et un dossier
     logs\ vide. Ni tests, ni documentation, ni journaux de développement.
     Les journaux et les profils entreprise (profils\) déjà présents sur la clé sont conservés, ainsi que son catalogue des logiciels
     (software.json, modifiable depuis l'onglet Réglages) : -ReplaceSoftwareCatalog le remplace
@@ -55,7 +55,7 @@ if (-not (Test-Path -LiteralPath $Destination)) { New-Item -ItemType Directory -
 $srcDestination = Join-Path $Destination 'src'
 if (Test-Path -LiteralPath $srcDestination) { Remove-Item -LiteralPath $srcDestination -Recurse -Force }
 
-foreach ($item in 'Lancer.cmd', 'Preparation.ps1', 'config.json', 'src', 'logos', 'packages') {
+foreach ($item in 'Lancer.cmd', 'Preparation.ps1', 'FastPrepare.Cli.ps1', 'config.json', 'src', 'logos', 'packages') {
     $source = Join-Path $root $item
     if (Test-Path -LiteralPath $source) {
         Copy-Item -LiteralPath $source -Destination $Destination -Recurse -Force
