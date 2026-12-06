@@ -65,6 +65,27 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
         }
     }
 
+    It 'menu latéral en 1280 × 720 : toutes les entrées visibles sans défiler, mémo de config.json compris' {
+        $configPath = Join-Path $PSScriptRoot '..\..\config.json'
+        $reminders = @((Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json).ManualReminders)
+        InModuleScope FastPrepare.UI -Parameters @{ Reminders = $reminders } {
+            param($Reminders)
+            $shell = $script:Shell.Controls
+            Set-MemoText -TextBlock $shell.TxtMemo -Reminder $Reminders
+            $shell.TxtPoste.Text = 'Poste détecté : fabricant — modèle de test'
+            $shell.TxtOs.Text = 'Windows 11 Professionnel 26H2'
+            $shell.TxtProfileHint.Text = 'Profil « Entreprise de test » appliqué. Mots de passe à saisir.'
+            # Zone cliente d'une fenêtre de 1280 × 720 (barre de titre déduite), largeur du menu : 250.
+            $side = $script:TestWindow.Content.Children[0]
+            $side.Measure([System.Windows.Size]::new(250, 681))
+            $side.Arrange([System.Windows.Rect]::new(0, 0, 250, 681))
+            $side.UpdateLayout()
+            $scroller = $shell.PnlNav.Parent.Parent
+            $scroller | Should -BeOfType [System.Windows.Controls.ScrollViewer]
+            $scroller.ExtentHeight | Should -BeLessOrEqual $scroller.ViewportHeight
+        }
+    }
+
     It 'mémo des actions manuelles dans le menu latéral, plus dans le Récapitulatif (B3)' {
         InModuleScope FastPrepare.UI {
             $memo = $script:Shell.Controls.TxtMemo
