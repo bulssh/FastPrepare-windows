@@ -76,12 +76,12 @@ Describe 'Get-CliCapability' {
         $capabilities = @(Get-CliCapability -Step $steps)
         $capabilities.Count | Should -Be 3
         $capabilities[0].rank | Should -Be 1
-        $capabilities[0].status | Should -Be 'plannable'
+        $capabilities[0].status | Should -Be 'executable'
         $capabilities[0].requestField | Should -BeNullOrEmpty
         $capabilities[1].status | Should -Be 'unsupported'
         $capabilities[2].step | Should -Be 'install-software'
         $capabilities[2].section | Should -Be 8
-        $capabilities[2].status | Should -Be 'plannable'
+        $capabilities[2].status | Should -Be 'executable'
         $capabilities[2].requestField | Should -Be 'installSoftware'
         Get-CliStepStatus -StepId 'join-domain' | Should -Be 'unsupported'
     }
@@ -94,9 +94,9 @@ Describe 'Get-CliCapability' {
 Describe 'Get-CliContract' {
     BeforeAll { $script:Contract = Get-CliContract -Capability @([ordered]@{ rank = 1; step = 'export-inventory'; status = 'unsupported' }) }
 
-    It 'les cinq actions du contrat ; help, inspect et plan disponibles, les autres annoncées comme non disponibles' {
+    It 'les cinq actions du contrat, toutes disponibles depuis l''étape 3 ; apply demande les droits administrateur' {
         @($script:Contract.actions | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect,plan,apply,status'
-        @($script:Contract.actions | Where-Object { $_.available } | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect,plan'
+        @($script:Contract.actions | Where-Object { $_.available } | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect,plan,apply,status'
         ($script:Contract.actions | Where-Object { $_.name -eq 'help' }).requiresAdministrator | Should -BeFalse
         ($script:Contract.actions | Where-Object { $_.name -eq 'apply' }).requiresAdministrator | Should -BeTrue
     }
@@ -125,9 +125,31 @@ Describe 'Format-CliText' {
     It 'aide : actions, codes de sortie, demande' {
         $text = Format-CliText -Envelope (New-CliEnvelope -Action 'help' -Result (Get-CliContract))
         $text | Should -Match 'contrat v1'
-        $text | Should -Match 'apply \[pas encore disponible\]'
+        $text | Should -Match 'apply — '
+        $text | Should -Not -Match '\[pas encore disponible\]'
         $text | Should -Match '5 : Défaillance interne'
         $text | Should -Match 'installSoftware'
+    }
+
+    It 'bilan (apply, status) : état, actions, redémarrage jamais lancé, commande de relecture' {
+        $run = [ordered]@{
+            runId = '11111111-2222-3333-4444-555555555555'; planId = 'p-1'; mode = 'Real'
+            target = [ordered]@{ hostName = 'PC-TEST'; serialNumber = 'SN0000TEST' }
+            runState = 'completed'; note = 'Exécution terminée.'; outcome = 'incomplete'
+            startedAt = '2026-12-06T10:00:00Z'; endedAt = '2026-12-06T10:05:00Z'
+            actions = @(
+                [ordered]@{ index = 1; status = 'succeeded'; target = '7-Zip (winget)'; detail = $null }
+                [ordered]@{ index = 2; status = 'failed'; target = 'Mozilla Firefox (winget)'; detail = 'code de sortie 1' }
+            )
+            rebootRequired = $true; stateFile = 'E:\logs\cli\x.json'; journal = 'E:\logs\Journal.log'
+        }
+        $text = Format-CliText -Envelope (New-CliEnvelope -Action 'apply' -Result $run -RunId $run.runId)
+        $text | Should -Match 'Exécution 11111111-2222-3333-4444-555555555555 — plan p-1, mode Real'
+        $text | Should -Match 'État : completed'
+        $text | Should -Match 'Résultat : incomplet'
+        $text | Should -Match '2\. failed\s+Mozilla Firefox \(winget\) — code de sortie 1'
+        $text | Should -Match 'Redémarrage nécessaire : oui \(jamais lancé par l''outil\)'
+        $text | Should -Match '-Action status -RunId 11111111'
     }
 
     It 'erreur : code et message' {

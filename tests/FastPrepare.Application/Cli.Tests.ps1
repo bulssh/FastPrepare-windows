@@ -39,11 +39,12 @@ Describe 'Invoke-CliCommand : erreurs de ligne de commande' {
         (Invoke-CliCommand -Root (Get-RepoRoot) -Action 'help' -Unknown @('-Foo')).ExitCode | Should -Be 2
     }
 
-    It 'action prévue mais pas encore câblée : code 2, notAvailable, aucun relevé' {
+    It 'apply avec un fichier de plan absent : code 2, invalidPlan, ni contexte ni relevé' {
         Mock @M Get-MachineSnapshot { throw 'ne doit pas être relevé' }
-        $outcome = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'apply' -Parameter @{ PlanFile = 'plan.json' }
+        Mock @M New-AppContext { throw 'ne doit pas être créé' }
+        $outcome = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'apply' -Parameter @{ PlanFile = (Join-Path $TestDrive 'absent.json') }
         $outcome.ExitCode | Should -Be 2
-        $outcome.Envelope.error.code | Should -Be 'notAvailable'
+        $outcome.Envelope.error.code | Should -Be 'invalidPlan'
         Should -Invoke @M Get-MachineSnapshot -Times 0
     }
 }
@@ -203,12 +204,21 @@ Describe 'Invoke-CliCommand : plan' {
         }
     }
 
-    It 'capacité indisponible signalée : canApply faux tant que l''exécution par la CLI n''est pas câblée' {
+    It 'étape 3 : actions exécutables par la CLI, vérifications en ordre = plan applicable, sans blocage' {
+        $plan = (& $script:Plan).Envelope.result
+        $plan.canApply | Should -BeTrue
+        @($plan.actions | ForEach-Object { $_.cliStatus } | Sort-Object -Unique) -join ',' | Should -Be 'executable'
+        @($plan.blockers).Count | Should -Be 0
+    }
+
+    It 'mode réel : une action pas encore disponible en mode réel bloque' {
+        $script:TestContextValue.Mode = 'Real'
+        Mock @M New-ExecutionPlan {
+            [pscustomobject]@{ Actions = @([pscustomobject]@{ Index = 1; StepId = 'export-inventory'; StepNumber = 1; Section = 10; Interactive = $false; RealModeAvailable = $false; Parameters = @{ Kind = 'ExportInventory' } }); Warnings = @(); StepCount = 19 }
+        }
         $plan = (& $script:Plan).Envelope.result
         $plan.canApply | Should -BeFalse
-        @($plan.actions | ForEach-Object { $_.cliStatus } | Sort-Object -Unique) -join ',' | Should -Be 'plannable'
-        (@($plan.blockers) -join ' | ') | Should -Match 'install-software .*pas encore disponible.*2 action'
-        (@($plan.blockers) -join ' | ') | Should -Match 'export-inventory'
+        (@($plan.blockers) -join ' | ') | Should -Match 'pas disponible en mode réel'
     }
 
     It 'document : poste, mode, demande normalisée, validité de 4 heures, empreinte' {
@@ -321,7 +331,228 @@ Describe 'Invoke-CliCommand : plan' {
         $text = Format-CliText -Envelope $outcome.Envelope
         $text | Should -Match 'Actions \(3\)'
         $text | Should -Match '7-Zip \(winget\)'
-        $text | Should -Match 'Applicable : non'
+        $text | Should -Match 'Applicable : oui'
         $text | Should -Match 'empreinte [0-9a-f]{64}'
+    }
+}
+
+Describe 'Invoke-CliCommand : apply' {
+    BeforeEach {
+        $script:TestContextValue = New-TestContext -Folder $TestDrive
+        $script:TestContextValue.SoftwareCatalog = @((Read-SoftwareCatalog -Path (Join-Path (Get-RepoRoot) 'tests\Fixtures\software.cli.json')).Entries)
+        # Le dossier de test est commun aux tests du bloc : états des exécutions précédentes retirés.
+        Remove-Item -LiteralPath (Join-Path $script:TestContextValue.Log.Folder 'cli') -Recurse -Force -ErrorAction SilentlyContinue
+        Mock @M Read-AppConfig { [pscustomobject]@{ Config = (Get-TestConfig); Warnings = @() } }
+        Mock @M New-AppContext { $script:TestContextValue }
+        Mock @M Get-MachineSnapshot { $snapshot = New-TestSnapshot; $snapshot.InventoryExport = $null; $snapshot }
+        Mock @M Invoke-PreflightCheck { [pscustomobject]@{ Key = $Check.Key; Status = 'Ok'; Lines = @([pscustomobject]@{ Level = 'OK'; Text = 'ok' }) } }
+        # Aucun point de mutation réel : le moteur réel n'est jamais atteint en mode réel (simulé ci-dessous).
+        foreach ($name in 'Install-WingetPackage', 'Assert-WingetAvailable', 'Invoke-ExternalProcess', 'Save-RemoteFile', 'Test-WingetSource', 'Start-ExecutionPlan', 'Export-MachineInventory') {
+            Mock @M $name { throw 'mutation interdite dans les tests' }
+        }
+        Mock @M Test-Administrator { $true }
+        Mock @M Test-CliInteractiveConsole { $true }
+        Mock @M Read-CliConfirmation { 'oui' }
+        Mock @M Enter-PreparationLock { [pscustomobject]@{ Acquired = $true; Abandoned = $false; Mutex = 'verrou de test' } }
+        Mock @M Exit-PreparationLock { }
+        Mock @M Get-CurrentProcessIdentity { [pscustomobject]@{ Id = 4242; StartTicks = 638000000000000000 } }
+        # Moteur remplacé (le moteur réel n'est jamais appelé ici) : chaque action suit -OnActionEvent
+        # et prend le résultat prévu ; en simulation, toujours « Simulated » comme le vrai moteur.
+        $script:Outcomes = @{}
+        Mock @M Invoke-ExecutionPlan {
+            foreach ($action in @($Plan.Actions)) {
+                if ($OnActionEvent) { & $OnActionEvent 'start' $action $null }
+                $outcome = if ($Context.Mode -eq 'Simulation') { 'Simulated' } elseif ($script:Outcomes.ContainsKey([int]$action.Index)) { $script:Outcomes[[int]$action.Index] } else { 'Succeeded' }
+                $result = [pscustomobject]@{ Action = $action; Outcome = $outcome; Error = $(if ($outcome -eq 'Failed') { 'Téléchargement impossible : https://telechargement.exemple.test/x.exe (404)' } else { $null }); RebootRequired = ($outcome -eq 'Succeeded' -and $action.Index -eq 2); Duration = [TimeSpan]::Zero }
+                if ($OnActionEvent) { & $OnActionEvent 'end' $action $result }
+                $result
+            }
+        }
+        $script:RequestPath = Join-Path $TestDrive 'demande.json'
+        Set-Content -LiteralPath $script:RequestPath -Encoding UTF8 -Value '{ "schemaVersion": 1, "installSoftware": ["7-zip", "mozilla-firefox"] }'
+        $script:PlanPath = Join-Path $TestDrive 'plan.json'
+        $script:NewPlan = {
+            param([string]$Mode = 'Real')
+            $script:TestContextValue.Mode = $Mode
+            $made = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'plan' -Parameter @{ RequestFile = $script:RequestPath; OutFile = $script:PlanPath }
+            $made.ExitCode | Should -Be 0
+            $made.Envelope.result.canApply | Should -BeTrue
+        }
+        $script:Apply = { param([hashtable]$Extra = @{}) $p = @{ PlanFile = $script:PlanPath }; foreach ($k in $Extra.Keys) { $p[$k] = $Extra[$k] }; Invoke-CliCommand -Root (Get-RepoRoot) -Action 'apply' -Parameter $p }
+        $script:EditPlan = {
+            param([scriptblock]$Change)
+            $document = [System.IO.File]::ReadAllText($script:PlanPath) | ConvertFrom-Json
+            & $Change $document
+            [System.IO.File]::WriteAllText($script:PlanPath, (ConvertTo-Json -InputObject $document -Depth 12))
+        }
+    }
+
+    It 'mode réel, tout réussit : confirmation, verrou pris et rendu, état écrit sur la clé, code 0, relu par status' {
+        & $script:NewPlan
+        $outcome = & $script:Apply
+        $outcome.ExitCode | Should -Be 0
+        $envelope = $outcome.Envelope
+        $envelope.runId | Should -Match '^[0-9a-f-]{36}$'
+        $run = $envelope.result
+        $run.runState | Should -Be 'completed'
+        $run.outcome | Should -Be 'succeeded'
+        @($run.actions | ForEach-Object { $_.status }) -join ',' | Should -Be 'succeeded,succeeded,succeeded'
+        $run.rebootRequired | Should -BeTrue
+        $run.rebootStarted | Should -BeFalse
+        $run.stateFile | Should -Be (Join-Path $script:TestContextValue.Log.Folder ('cli\{0}.json' -f $envelope.runId))
+        Should -Invoke @M Read-CliConfirmation -Times 1 -ParameterFilter { $Prompt -match 'Taper oui' -and $Prompt -match '7-Zip \(winget\)' }
+        # Le technicien relit le numéro du plan qu'il a dans son fichier, pas celui du plan reconstruit.
+        $filePlanId = ([System.IO.File]::ReadAllText($script:PlanPath) | ConvertFrom-Json).planId
+        $envelope.planId | Should -Be $filePlanId
+        Should -Invoke @M Read-CliConfirmation -Times 1 -ParameterFilter { $Prompt -match [regex]::Escape($filePlanId) }
+        Should -Invoke @M Enter-PreparationLock -Times 1
+        Should -Invoke @M Exit-PreparationLock -Times 1
+        $state =[System.IO.File]::ReadAllText($run.stateFile) | ConvertFrom-Json
+        $state.runState | Should -Be 'completed'
+        $state.process.id | Should -Be 4242
+
+        Mock @M Test-ProcessIdentity { throw 'pas de vérification pour une exécution terminée' }
+        $status = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'status' -Parameter @{ RunId = $envelope.runId }
+        $status.ExitCode | Should -Be 0
+        $status.Envelope.runId | Should -Be $envelope.runId
+        $status.Envelope.result.runState | Should -Be 'completed'
+        $status.Envelope.result.outcome | Should -Be 'succeeded'
+        @($status.Envelope.result.actions).Count | Should -Be 3
+        ConvertTo-Json -InputObject $status.Envelope -Depth 12 | Should -Not -Match 'startTicks|4242'
+    }
+
+    It 'état écrit au début et à la fin de chaque action, avancement publié' {
+        & $script:NewPlan
+        $script:Seen = New-Object System.Collections.Generic.List[string]
+        Mock @M Write-CliStateFile { $script:Seen.Add((($Text | ConvertFrom-Json).actions | ForEach-Object { $_.status }) -join ',') }
+        $lines = New-Object System.Collections.Generic.List[string]
+        $outcome = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'apply' -Parameter @{ PlanFile = $script:PlanPath } -Progress { param($line) $lines.Add($line) }
+        $outcome.ExitCode | Should -Be 0
+        @($script:Seen) -join ' | ' | Should -Be 'pending,pending,pending | running,pending,pending | succeeded,pending,pending | succeeded,running,pending | succeeded,succeeded,pending | succeeded,succeeded,running | succeeded,succeeded,succeeded | succeeded,succeeded,succeeded'
+        $lines.Count | Should -Be 6
+        $lines[1] | Should -Match '^Action 1/3 : succeeded'
+    }
+
+    It 'échec, lancée sans suivi, à vérifier : code 4, motifs publics (liens masqués)' {
+        & $script:NewPlan
+        $script:Outcomes = @{ 1 = 'Launched'; 2 = 'Failed'; 3 = 'Review' }
+        $outcome = & $script:Apply
+        $outcome.ExitCode | Should -Be 4
+        $run = $outcome.Envelope.result
+        $run.outcome | Should -Be 'incomplete'
+        @($run.actions | ForEach-Object { $_.status }) -join ',' | Should -Be 'launched,failed,review'
+        @($run.actions)[0].detail | Should -Match 'fin non vérifiée'
+        @($run.actions)[1].detail | Should -Be 'Téléchargement impossible : [lien masqué] (404)'
+        $run.counts.failed | Should -Be 1
+        ConvertTo-Json -InputObject $outcome.Envelope -Depth 12 | Should -Not -Match 'exemple\.test'
+        [System.IO.File]::ReadAllText($run.stateFile) | Should -Not -Match 'exemple\.test'
+    }
+
+    It 'simulation : ni confirmation, ni droits, ni verrou ; moteur en simulation ; code 0' {
+        & $script:NewPlan -Mode 'Simulation'
+        Mock @M Test-Administrator { $false }
+        $outcome = & $script:Apply @{ Simulation = $true }
+        $outcome.ExitCode | Should -Be 0 -Because (@($outcome.Diagnostics) -join ' | ')
+        @($outcome.Envelope.result.actions | ForEach-Object { $_.status }) -join ',' | Should -Be 'simulated,simulated,simulated'
+        Should -Invoke @M Read-CliConfirmation -Times 0
+        Should -Invoke @M Enter-PreparationLock -Times 0
+        Should -Invoke @M Test-Administrator -Times 0 -Scope It
+        Should -Invoke @M Invoke-ExecutionPlan -Times 1 -Scope It -ParameterFilter { $Context.Mode -eq 'Simulation' }
+    }
+
+    It '<Code> : refus avant toute modification, code 3, moteur jamais appelé' -ForEach @(
+        @{ Code = 'modeMismatch'; Setup = { & $script:NewPlan -Mode 'Simulation'; $script:TestContextValue.Mode = 'Real' } }
+        @{ Code = 'planExpired'; Setup = { & $script:NewPlan; & $script:EditPlan { param($d) $d.expiresAt = '2020-01-01T00:00:00Z' } } }
+        @{ Code = 'planRejected'; Setup = { & $script:NewPlan; & $script:EditPlan { param($d) $d.request.installSoftware = @('7-zip', 'logiciel-retire') } } }
+        @{ Code = 'planStale'; Setup = { & $script:NewPlan; & $script:EditPlan { param($d) $d.request.installSoftware = @('7-zip') } } }
+        @{ Code = 'targetMismatch'; Setup = { & $script:NewPlan; Mock @M Get-MachineSnapshot { $s = New-TestSnapshot; $s.InventoryExport = $null; $s.Identity.Serial = 'AUTRE-POSTE'; $s } } }
+        @{ Code = 'blocked'; Setup = { & $script:NewPlan; Mock @M Invoke-PreflightCheck { [pscustomobject]@{ Key = $Check.Key; Status = 'Error'; Lines = @([pscustomobject]@{ Level = 'ERREUR'; Text = 'Pas de réponse' }) } } } }
+        @{ Code = 'notAdministrator'; Setup = { & $script:NewPlan; Mock @M Test-Administrator { $false } } }
+        @{ Code = 'busy'; Setup = { & $script:NewPlan; Mock @M Enter-PreparationLock { [pscustomobject]@{ Acquired = $false; Abandoned = $false; Mutex = $null } } } }
+        @{ Code = 'confirmationUnavailable'; Setup = { & $script:NewPlan; Mock @M Test-CliInteractiveConsole { $false } } }
+        @{ Code = 'confirmationRefused'; Setup = { & $script:NewPlan; Mock @M Read-CliConfirmation { 'non' } } }
+        @{ Code = 'stateUnavailable'; Setup = { & $script:NewPlan; $script:TestContextValue.Log.IsFallback = $true } }
+    ) {
+        . $Setup
+        $outcome = & $script:Apply
+        $outcome.ExitCode | Should -Be 3
+        $outcome.Envelope.error.code | Should -Be $Code
+        $outcome.Envelope.result | Should -BeNullOrEmpty
+        Should -Invoke @M Invoke-ExecutionPlan -Times 0 -Scope It
+        Test-Path -LiteralPath (Join-Path $script:TestContextValue.Log.Folder 'cli') | Should -BeFalse
+        Get-Content -LiteralPath $script:TestContextValue.Log.FilePath -Raw -Encoding UTF8 | Should -Match ('apply refusé \({0}\)' -f $Code)
+    }
+
+    It 'verrou rendu même si le relevé échoue ; défaillance : code 5' {
+        & $script:NewPlan
+        Mock @M Get-MachineSnapshot { throw 'relevé impossible' }
+        $outcome = & $script:Apply
+        $outcome.ExitCode | Should -Be 5
+        Should -Invoke @M Exit-PreparationLock -Times 1
+    }
+
+    It 'plan illisible ou falsifié dans sa forme : code 2, invalidPlan, aucun contexte' {
+        [System.IO.File]::WriteAllText($script:PlanPath, '{ "kind": "FastPrepare.CliPlan", "contractVersion": 1 }')
+        $outcome = & $script:Apply
+        $outcome.ExitCode | Should -Be 2
+        $outcome.Envelope.error.code | Should -Be 'invalidPlan'
+        $outcome.Envelope.error.message | Should -Match 'planId'
+        Should -Invoke @M New-AppContext -Times 0 -Scope It
+    }
+}
+
+Describe 'Invoke-CliCommand : status' {
+    BeforeEach {
+        $script:TestContextValue = New-TestContext -Folder $TestDrive
+        Remove-Item -LiteralPath (Join-Path $script:TestContextValue.Log.Folder 'cli') -Recurse -Force -ErrorAction SilentlyContinue
+        Mock @M Read-AppConfig { [pscustomobject]@{ Config = (Get-TestConfig); Warnings = @() } }
+        Mock @M New-AppContext { $script:TestContextValue }
+        Mock @M Get-MachineSnapshot { throw 'status ne relève pas le poste' }
+        $script:RunId = '0f8fad5b-d9cb-469f-a165-70867728950e'
+        $script:WriteState = {
+            param([string]$RunState, [string[]]$Statuses)
+            $actions = @(for ($i = 0; $i -lt $Statuses.Count; $i++) { [ordered]@{ index = $i + 1; stepId = 'install-software'; target = 'Logiciel {0}' -f ($i + 1); softwareId = 'x'; status = $Statuses[$i]; startedAt = $null; endedAt = $null; rebootRequired = $false; detail = $null } })
+            $state = [ordered]@{ kind = 'FastPrepare.CliRun'; runId = $script:RunId; planId = 'p-1'; mode = 'Real'; target = [ordered]@{ hostName = 'PC-TEST'; serialNumber = 'SN0000TEST' }
+                runState = $RunState; outcome = $null; startedAt = '2026-12-06T10:00:00Z'; updatedAt = '2026-12-06T10:01:00Z'; endedAt = $null
+                actions = $actions; rebootRequired = $false; journal = 'Journal.log'; process = [ordered]@{ id = 4242; startTicks = 1 } }
+            $folder = Join-Path $script:TestContextValue.Log.Folder 'cli'
+            New-Item -ItemType Directory -Path $folder -Force | Out-Null
+            [System.IO.File]::WriteAllText((Join-Path $folder ($script:RunId + '.json')), (ConvertTo-Json -InputObject $state -Depth 8))
+        }
+    }
+
+    It 'processus arrêté sans état final : interrupted, l''action en cours passe en unknown, code 0' {
+        & $script:WriteState 'running' @('succeeded', 'running', 'pending')
+        Mock @M Test-ProcessIdentity { $false }
+        $outcome = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'status' -Parameter @{ RunId = $script:RunId }
+        $outcome.ExitCode | Should -Be 0
+        $result = $outcome.Envelope.result
+        $result.runState | Should -Be 'interrupted'
+        @($result.actions | ForEach-Object { $_.status }) -join ',' | Should -Be 'succeeded,unknown,pending'
+        $result.note | Should -Match 'refaire inspect et plan'
+        Should -Invoke @M Test-ProcessIdentity -Times 1 -ParameterFilter { $Id -eq 4242 -and $StartTicks -eq 1 }
+    }
+
+    It 'processus toujours là : running ; non vérifiable : unknown' {
+        & $script:WriteState 'running' @('running')
+        Mock @M Test-ProcessIdentity { $true }
+        (Invoke-CliCommand -Root (Get-RepoRoot) -Action 'status' -Parameter @{ RunId = $script:RunId }).Envelope.result.runState | Should -Be 'running'
+        Mock @M Test-ProcessIdentity { $null }
+        (Invoke-CliCommand -Root (Get-RepoRoot) -Action 'status' -Parameter @{ RunId = $script:RunId }).Envelope.result.runState | Should -Be 'unknown'
+    }
+
+    It 'identifiant qui n''est pas un GUID : code 2 sans rien lire ; exécution inconnue : code 2 ; état illisible : code 5' {
+        $bad = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'status' -Parameter @{ RunId = '..\..\config' }
+        $bad.ExitCode | Should -Be 2
+        $bad.Envelope.error.code | Should -Be 'invalidArguments'
+        Should -Invoke @M New-AppContext -Times 0 -Scope It
+        $unknown = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'status' -Parameter @{ RunId = $script:RunId }
+        $unknown.ExitCode | Should -Be 2
+        $unknown.Envelope.error.code | Should -Be 'unknownRunId'
+        & $script:WriteState 'running' @('running')
+        [System.IO.File]::WriteAllText((Join-Path $script:TestContextValue.Log.Folder ('cli\{0}.json' -f $script:RunId)), '{ tronqué')
+        $broken = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'status' -Parameter @{ RunId = $script:RunId }
+        $broken.ExitCode | Should -Be 5
+        $broken.Envelope.error.code | Should -Be 'stateUnreadable'
     }
 }

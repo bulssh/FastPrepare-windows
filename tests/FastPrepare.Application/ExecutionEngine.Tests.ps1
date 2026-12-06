@@ -71,6 +71,24 @@ Describe 'Invoke-ExecutionPlan — réel' {
     }
 }
 
+Describe 'Invoke-ExecutionPlan — suivi des actions (-OnActionEvent, CLI DEC41)' {
+    BeforeEach { $script:invoked.Clear() }
+
+    It 'début et fin de chaque action, avec le résultat ; un suivi en échec n''arrête pas l''exécution' {
+        $context = New-TestContext -Folder $TestDrive -Mode Real
+        $events = New-Object System.Collections.Generic.List[string]
+        $results = Invoke-ExecutionPlan -Plan (New-TestPlan) -Context $context -StepCatalog $catalog -OnActionEvent {
+            param($name, $action, $result)
+            $events.Add(('{0}:{1}:{2}' -f $name, $action.Index, $(if ($result) { $result.Outcome } else { '-' })))
+            if ($name -eq 'start' -and $action.Index -eq 1) { throw 'clé retirée' }
+        }
+        @($events) -join ' ' | Should -Be 'start:1:- end:1:Succeeded start:2:- end:2:Failed start:3:- end:3:Succeeded start:4:- end:4:Skipped'
+        @($script:invoked) | Should -Be @('ok-1', 'panne', 'redemarrage')
+        @($results).Count | Should -Be 4
+        ((Get-Lines $context) | Where-Object { $_.Level -eq 'ATTN' -and $_.Line -match 'Suivi de l''exécution impossible \(start, action 1\) : clé retirée' }) | Should -Not -BeNullOrEmpty
+    }
+}
+
 Describe 'Plan réel de bout en bout en simulation' {
     It 'le plan construit par les étapes passe dans le moteur avec le catalogue du module' {
         $context = New-TestContext -Folder $TestDrive -Mode Simulation

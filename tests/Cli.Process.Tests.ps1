@@ -42,7 +42,7 @@ Describe 'FastPrepare.Cli.ps1 dans un processus non interactif' -Skip:(-not $scr
         $document.schemaVersion | Should -Be 1
         $document.status | Should -Be 'ok'
         @($document.result.actions | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect,plan,apply,status'
-        @($document.result.actions | Where-Object { $_.available } | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect,plan'
+        @($document.result.actions | Where-Object { $_.available } | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect,plan,apply,status'
         $document.result.request.example.installSoftware[0] | Should -Be '7-zip'
     }
 
@@ -63,13 +63,39 @@ Describe 'FastPrepare.Cli.ps1 dans un processus non interactif' -Skip:(-not $scr
         $run.Err | Should -Match 'réinstaller'
     }
 
-    It 'argument non reconnu et action non disponible : code 2, JSON d''erreur' {
+    It 'argument non reconnu, -RunId qui n''est pas un GUID : code 2, JSON d''erreur' {
         $unknown = Invoke-CliProcess -Script $script:Cli -Argument @('-Action', 'help', '-Commande', 'format C:')
         $unknown.ExitCode | Should -Be 2
         ($unknown.Out | ConvertFrom-Json).error.message | Should -Match '-Commande'
-        $later = Invoke-CliProcess -Script $script:Cli -Argument @('-Action', 'status', '-RunId', 'abc')
-        $later.ExitCode | Should -Be 2
-        ($later.Out | ConvertFrom-Json).error.code | Should -Be 'notAvailable'
+        $bad = Invoke-CliProcess -Script $script:Cli -Argument @('-Action', 'status', '-RunId', 'abc')
+        $bad.ExitCode | Should -Be 2
+        ($bad.Out | ConvertFrom-Json).error.code | Should -Be 'invalidArguments'
+    }
+
+    It 'apply et status sur une copie de l''outil : plan expiré = code 3 avant tout relevé, JSON seul sur stdout ; exécution inconnue = code 2' {
+        $copy = Join-Path $TestDrive 'copie apply'
+        New-Item -ItemType Directory -Path $copy -Force | Out-Null
+        foreach ($item in 'FastPrepare.Cli.ps1', 'config.json', 'software.json', 'src') { Copy-Item -LiteralPath (Join-Path $script:Root $item) -Destination $copy -Recurse }
+        $plan = Join-Path $copy 'plan périmé.json'
+        $document = [ordered]@{
+            kind = 'FastPrepare.CliPlan'; contractVersion = 1; planId = '0f8fad5b-d9cb-469f-a165-70867728950e'
+            createdAt = '2020-01-01T00:00:00Z'; expiresAt = '2020-01-01T04:00:00Z'; mode = 'Simulation'
+            target = [ordered]@{ hostName = 'PC-TEST'; manufacturer = 'x'; model = 'y'; serialNumber = 'z' }
+            request = [ordered]@{ schemaVersion = 1; installSoftware = @() }; fingerprint = ('a' * 64)
+        }
+        [System.IO.File]::WriteAllText($plan, (ConvertTo-Json -InputObject $document -Depth 6))
+        $run = Invoke-CliProcess -Script (Join-Path $copy 'FastPrepare.Cli.ps1') -Argument @('-Action', 'apply', '-PlanFile', $plan, '-Simulation')
+        $run.ExitCode | Should -Be 3
+        @($run.Out.Trim() -split "`n").Count | Should -Be 1
+        $answer = $run.Out | ConvertFrom-Json
+        $answer.error.code | Should -Be 'planExpired'
+        $answer.planId | Should -Be '0f8fad5b-d9cb-469f-a165-70867728950e'
+        $run.Err | Should -Match 'Plan expiré'
+        Get-Content -LiteralPath (@(Get-ChildItem -LiteralPath (Join-Path $copy 'logs') -Filter 'Journal_*.log')[0].FullName) -Raw -Encoding UTF8 | Should -Not -Match 'logiciels détectés'
+
+        $status = Invoke-CliProcess -Script (Join-Path $copy 'FastPrepare.Cli.ps1') -Argument @('-Action', 'status', '-RunId', '0f8fad5b-d9cb-469f-a165-70867728950e', '-Format', 'Text')
+        $status.ExitCode | Should -Be 2
+        $status.Out | Should -Match 'ERREUR \(unknownRunId\)'
     }
 
     It 'depuis un chemin avec espaces et accents (copie de clé) : help répond' {
