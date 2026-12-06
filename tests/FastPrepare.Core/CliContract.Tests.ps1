@@ -113,6 +113,27 @@ Describe 'Get-CliContract' {
         @($script:Contract.capabilities).Count | Should -Be 1
     }
 
+    It 'codes d''erreur : chacun une fois, avec son code de sortie ; aucun code émis par la CLI n''y manque' {
+        $listed = @($script:Contract.errorCodes | ForEach-Object { $_.code })
+        @($listed | Sort-Object -Unique).Count | Should -Be $listed.Count
+        foreach ($entry in @($script:Contract.errorCodes)) {
+            @(2, 3, 5) | Should -Contain $entry.exitCode -Because $entry.code
+            $entry.meaning | Should -Not -BeNullOrEmpty
+        }
+        ($script:Contract.errorCodes | Where-Object { $_.code -eq 'planStale' }).exitCode | Should -Be 3
+        ($script:Contract.errorCodes | Where-Object { $_.code -eq 'unknownRunId' }).exitCode | Should -Be 2
+        # Codes réellement émis : relevés dans le code de la CLI (enveloppe d'erreur, refus, échecs).
+        $root = Get-RepoRoot
+        $sources = @('FastPrepare.Cli.ps1', 'src\FastPrepare.Application\Cli.ps1', 'src\FastPrepare.Core\Public\CliRun.ps1') |
+            ForEach-Object { [System.IO.File]::ReadAllText((Join-Path $root $_)) }
+        $pattern = "(?:-ErrorCode|&\s*\`$(?:invalid|refuse)|&\s*\`$(?:stop|fail)\s+'\w+'|\bcode\s*=)\s*'(\w+)'"
+        $emitted = @([regex]::Matches(($sources -join "`n"), $pattern) | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        $emitted.Count | Should -BeGreaterThan 15
+        foreach ($code in $emitted) { $listed | Should -Contain $code -Because "code émis par la CLI : $code" }
+        # Et réciproquement : aucun code annoncé qui ne serait jamais émis.
+        foreach ($code in $listed) { $emitted | Should -Contain $code -Because "code annoncé par help : $code" }
+    }
+
     It 'sérialisable en JSON et relisible (profondeur suffisante)' {
         $json = ConvertTo-Json -InputObject (New-CliEnvelope -Action 'help' -Result $script:Contract) -Depth 12
         $back = $json | ConvertFrom-Json
@@ -128,6 +149,8 @@ Describe 'Format-CliText' {
         $text | Should -Match 'apply — '
         $text | Should -Not -Match '\[pas encore disponible\]'
         $text | Should -Match '5 : Défaillance interne'
+        $text | Should -Match 'Codes d''erreur'
+        $text | Should -Match 'planStale\s+3\s+apply'
         $text | Should -Match 'installSoftware'
     }
 

@@ -460,18 +460,19 @@ Describe 'Invoke-CliCommand : apply' {
         Should -Invoke @M Invoke-ExecutionPlan -Times 1 -Scope It -ParameterFilter { $Context.Mode -eq 'Simulation' }
     }
 
-    It '<Code> : refus avant toute modification, code 3, moteur jamais appelé' -ForEach @(
-        @{ Code = 'modeMismatch'; Setup = { & $script:NewPlan -Mode 'Simulation'; $script:TestContextValue.Mode = 'Real' } }
-        @{ Code = 'planExpired'; Setup = { & $script:NewPlan; & $script:EditPlan { param($d) $d.expiresAt = '2020-01-01T00:00:00Z' } } }
-        @{ Code = 'planRejected'; Setup = { & $script:NewPlan; & $script:EditPlan { param($d) $d.request.installSoftware = @('7-zip', 'logiciel-retire') } } }
-        @{ Code = 'planStale'; Setup = { & $script:NewPlan; & $script:EditPlan { param($d) $d.request.installSoftware = @('7-zip') } } }
-        @{ Code = 'targetMismatch'; Setup = { & $script:NewPlan; Mock @M Get-MachineSnapshot { $s = New-TestSnapshot; $s.InventoryExport = $null; $s.Identity.Serial = 'AUTRE-POSTE'; $s } } }
-        @{ Code = 'blocked'; Setup = { & $script:NewPlan; Mock @M Invoke-PreflightCheck { [pscustomobject]@{ Key = $Check.Key; Status = 'Error'; Lines = @([pscustomobject]@{ Level = 'ERREUR'; Text = 'Pas de réponse' }) } } } }
-        @{ Code = 'notAdministrator'; Setup = { & $script:NewPlan; Mock @M Test-Administrator { $false } } }
-        @{ Code = 'busy'; Setup = { & $script:NewPlan; Mock @M Enter-PreparationLock { [pscustomobject]@{ Acquired = $false; Abandoned = $false; Mutex = $null } } } }
-        @{ Code = 'confirmationUnavailable'; Setup = { & $script:NewPlan; Mock @M Test-CliInteractiveConsole { $false } } }
-        @{ Code = 'confirmationRefused'; Setup = { & $script:NewPlan; Mock @M Read-CliConfirmation { 'non' } } }
-        @{ Code = 'stateUnavailable'; Setup = { & $script:NewPlan; $script:TestContextValue.Log.IsFallback = $true } }
+    It '<Code> (<Cause>) : refus avant toute modification, code 3, moteur jamais appelé' -ForEach @(
+        @{ Code = 'modeMismatch'; Cause = 'plan de simulation, apply réel'; Setup = { & $script:NewPlan -Mode 'Simulation'; $script:TestContextValue.Mode = 'Real' } }
+        @{ Code = 'planExpired'; Cause = 'plan périmé'; Setup = { & $script:NewPlan; & $script:EditPlan { param($d) $d.expiresAt = '2020-01-01T00:00:00Z' } } }
+        @{ Code = 'planRejected'; Cause = 'logiciel retiré du catalogue'; Setup = { & $script:NewPlan; & $script:EditPlan { param($d) $d.request.installSoftware = @('7-zip', 'logiciel-retire') } } }
+        @{ Code = 'planStale'; Cause = 'demande falsifiée dans le fichier'; Setup = { & $script:NewPlan; & $script:EditPlan { param($d) $d.request.installSoftware = @('7-zip') } } }
+        @{ Code = 'planStale'; Cause = 'entrée du catalogue modifiée depuis le plan'; Setup = { & $script:NewPlan; @($script:TestContextValue.SoftwareCatalog | Where-Object { $_.Id -eq '7-zip' })[0].Install.Id = '7zip.7zip.Autre' } }
+        @{ Code = 'targetMismatch'; Cause = 'autre poste'; Setup = { & $script:NewPlan; Mock @M Get-MachineSnapshot { $s = New-TestSnapshot; $s.InventoryExport = $null; $s.Identity.Serial = 'AUTRE-POSTE'; $s } } }
+        @{ Code = 'blocked'; Cause = 'vérification préalable en échec'; Setup = { & $script:NewPlan; Mock @M Invoke-PreflightCheck { [pscustomobject]@{ Key = $Check.Key; Status = 'Error'; Lines = @([pscustomobject]@{ Level = 'ERREUR'; Text = 'Pas de réponse' }) } } } }
+        @{ Code = 'notAdministrator'; Cause = 'sans droits'; Setup = { & $script:NewPlan; Mock @M Test-Administrator { $false } } }
+        @{ Code = 'busy'; Cause = 'autre préparation en cours'; Setup = { & $script:NewPlan; Mock @M Enter-PreparationLock { [pscustomobject]@{ Acquired = $false; Abandoned = $false; Mutex = $null } } } }
+        @{ Code = 'confirmationUnavailable'; Cause = 'pas de console'; Setup = { & $script:NewPlan; Mock @M Test-CliInteractiveConsole { $false } } }
+        @{ Code = 'confirmationRefused'; Cause = 'réponse non'; Setup = { & $script:NewPlan; Mock @M Read-CliConfirmation { 'non' } } }
+        @{ Code = 'stateUnavailable'; Cause = 'clé en lecture seule'; Setup = { & $script:NewPlan; $script:TestContextValue.Log.IsFallback = $true } }
     ) {
         . $Setup
         $outcome = & $script:Apply
@@ -481,6 +482,53 @@ Describe 'Invoke-CliCommand : apply' {
         Should -Invoke @M Invoke-ExecutionPlan -Times 0 -Scope It
         Test-Path -LiteralPath (Join-Path $script:TestContextValue.Log.Folder 'cli') | Should -BeFalse
         Get-Content -LiteralPath $script:TestContextValue.Log.FilePath -Raw -Encoding UTF8 | Should -Match ('apply refusé \({0}\)' -f $Code)
+    }
+
+    It 'confidentialité : un secret fictif du catalogue (lien, arguments, override) n''apparaît dans aucune sortie ni aucun fichier public' {
+        $marker = 'SECRET-FICTIF-4242'
+        $script:TestContextValue.Mode = 'Real'
+        $catalog =$script:TestContextValue.SoftwareCatalog
+        @($catalog | Where-Object { $_.Id -eq '7-zip' })[0].Install.Override = "/S /LICENCE=$marker"
+        $tool = @($catalog | Where-Object { $_.Id -eq 'outil-exemple' })[0]
+        $tool.Install.Url = "https://telechargement.exemple.test/outil/setup.msi?jeton=$marker"
+        $tool.Install.Arguments = "/qn CLE=$marker"
+        Set-Content -LiteralPath $script:RequestPath -Encoding UTF8 -Value '{ "schemaVersion": 1, "installSoftware": ["7-zip", "outil-exemple"] }'
+        # Le moteur remonte une erreur qui cite le lien complet, jeton compris.
+        Mock @M Invoke-ExecutionPlan {
+            foreach ($action in @($Plan.Actions)) {
+                if ($OnActionEvent) { & $OnActionEvent 'start' $action $null }
+                $failed = ($action.Index -eq 3)
+                $result = [pscustomobject]@{ Action = $action; Outcome = $(if ($failed) { 'Failed' } else { 'Succeeded' }); Error = $(if ($failed) { 'Téléchargement impossible : https://telechargement.exemple.test/outil/setup.msi?jeton=SECRET-FICTIF-4242 (403)' } else { $null }); RebootRequired = $false; Duration = [TimeSpan]::Zero }
+                if ($OnActionEvent) { & $OnActionEvent 'end' $action $result }
+                $result
+            }
+        }
+        $progress = New-Object System.Collections.Generic.List[string]
+        $published = New-Object System.Collections.Generic.List[string]
+
+        $inspect = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'inspect'
+        $plan = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'plan' -Parameter @{ RequestFile = $script:RequestPath; OutFile = $script:PlanPath }
+        $plan.Envelope.result.canApply | Should -BeTrue
+        $apply = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'apply' -Parameter @{ PlanFile = $script:PlanPath } -Progress { param($line) $progress.Add([string]$line) }
+        $apply.ExitCode | Should -Be 4
+        @($apply.Envelope.result.actions)[2].status | Should -Be 'failed'
+        $status = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'status' -Parameter @{ RunId = $apply.Envelope.runId }
+        $status.ExitCode | Should -Be 0
+
+        foreach ($outcome in $inspect, $plan, $apply, $status) {
+            $published.Add((ConvertTo-Json -InputObject $outcome.Envelope -Depth 12))
+            $published.Add((Format-CliText -Envelope $outcome.Envelope))
+            $published.Add((@($outcome.Diagnostics) -join "`n"))
+        }
+        $published.Add([System.IO.File]::ReadAllText($script:PlanPath))
+        $published.Add([System.IO.File]::ReadAllText($apply.Envelope.result.stateFile))
+        $published.Add(($progress.ToArray() -join "`n"))
+        Should -Invoke @M Read-CliConfirmation -Times 1 -ParameterFilter { $script:ShownPrompt = $Prompt; $true }
+        $published.Add([string]$script:ShownPrompt)
+        # Le secret a bien circulé jusqu'au moteur (paramètres internes des actions) : il n'est que filtré.
+        Should -Invoke @M Invoke-ExecutionPlan -Times 1 -Scope It -ParameterFilter { (ConvertTo-Json -InputObject @($Plan.Actions | ForEach-Object { $_.Parameters }) -Depth 8) -match 'SECRET-FICTIF-4242' }
+        foreach ($text in $published) { $text | Should -Not -Match $marker }
+        @($apply.Envelope.result.actions)[2].detail | Should -Be 'Téléchargement impossible : [lien masqué] (403)'
     }
 
     It 'verrou rendu même si le relevé échoue ; défaillance : code 5' {

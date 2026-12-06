@@ -144,6 +144,82 @@ try {
         & $ui { foreach ($section in (Get-UiSection)) { try { Invoke-UiSectionCallback -Section $section -Name Dispose | Out-Null } catch { Write-Verbose $_.Exception.Message } } }
     }
 
+    Invoke-Stage 'Ligne de commande (processus séparés, sans bureau, lecture seule et simulation)' {
+        # Contrat vérifié depuis de vrais processus : un seul document JSON sur stdout, code de sortie,
+        # diagnostics sur stderr. inspect et plan lisent le poste sans le modifier ; apply en simulation.
+        $cli = Join-Path $root 'FastPrepare.Cli.ps1'
+        $work = Join-Path ([System.IO.Path]::GetTempPath()) ('FastPrepare vérif CLI ' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $work | Out-Null
+        $invokeCli = {
+            param([string[]]$Argument)
+            $quoted = @($Argument | ForEach-Object { if ($_ -match '\s') { '"{0}"' -f $_ } else { $_ } })
+            $info = New-Object System.Diagnostics.ProcessStartInfo
+            $info.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+            $info.Arguments = ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" {1}' -f $cli, ($quoted -join ' '))
+            $info.UseShellExecute = $false
+            $info.CreateNoWindow = $true
+            $info.RedirectStandardOutput = $true
+            $info.RedirectStandardError = $true
+            $info.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+            $info.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $process = [System.Diagnostics.Process]::Start($info)
+            $errorTask = $process.StandardError.ReadToEndAsync()
+            $out = $process.StandardOutput.ReadToEnd()
+            if (-not $process.WaitForExit(900000)) { $process.Kill(); throw ('CLI {0} : plus de 15 minutes' -f ($Argument -join ' ')) }
+            [pscustomobject]@{ Name = $Argument[1]; ExitCode = $process.ExitCode; Out = $out; Err = $errorTask.Result; Seconds = $watch.Elapsed.TotalSeconds }
+        }
+        $readCli = {
+            param($Run, [int[]]$Expected)
+            $lines = @($Run.Out.Trim() -split "`r?`n")
+            $document = $null
+            try { $document = $Run.Out | ConvertFrom-Json } catch { $document = $null }
+            $code = if ($document -and $document.error) { $document.error.code } else { '-' }
+            Add-ReportLine ('  {0,-26} code {1} ({2:n0} s), {3} ligne(s) sur stdout, erreur : {4}' -f $Run.Name, $Run.ExitCode, $Run.Seconds, $lines.Count, $code)
+            if ($lines.Count -ne 1 -or -not $document) { Add-Failure ('CLI {0} : stdout n''est pas un seul document JSON' -f $Run.Name) }
+            if ($Expected -notcontains $Run.ExitCode) { Add-Failure ('CLI {0} : code {1}, attendu {2}' -f $Run.Name, $Run.ExitCode, ($Expected -join ' ou ')) }
+            if ($Run.Err -match '"schemaVersion"') { Add-Failure ('CLI {0} : JSON écrit sur stderr' -f $Run.Name) }
+            return $document
+        }
+        try {
+            $help = & $readCli (& $invokeCli @('-Action', 'help', '-Format', 'Json')) @(0)
+            Add-ReportLine ('  contrat v{0}, {1} codes d''erreur' -f $help.result.contractVersion, @($help.result.errorCodes).Count)
+
+            $inspect = & $readCli (& $invokeCli @('-Action', 'inspect', '-Format', 'Json')) @(0)
+            Add-ReportLine ('  relevé : {0}' -f (@($inspect.result.parts | ForEach-Object { '{0}={1}' -f $_.id, $_.status }) -join ' '))
+            $ids = @($inspect.result.catalog | ForEach-Object { [string]$_.id })
+            Add-ReportLine ('  catalogue : {0}' -f ($ids -join ', '))
+            $wanted = if ($ids -contains '7-zip') { '7-zip' } else { $ids[0] }
+
+            $request = Join-Path $work 'demande vérifiée.json'
+            [System.IO.File]::WriteAllText($request, ('{{ "schemaVersion": 1, "installSoftware": ["{0}"] }}' -f $wanted), (New-Object System.Text.UTF8Encoding($false)))
+            $planFile = Join-Path $work 'plan vérifié.json'
+            $plan = & $readCli (& $invokeCli @('-Action', 'plan', '-RequestFile', $request, '-OutFile', $planFile, '-Simulation', '-Format', 'Json')) @(0)
+            Add-ReportLine ('  plan : {0} ; applicable : {1}' -f (@($plan.result.actions | ForEach-Object { '{0}:{1}' -f $_.stepId, $_.target }) -join ', '), $plan.result.canApply)
+            foreach ($blocker in @($plan.result.blockers)) { Add-ReportLine ('    blocage : {0}' -f $blocker) }
+
+            $broken = Join-Path $work 'demande cassée.json'
+            [System.IO.File]::WriteAllText($broken, '{ "schemaVersion": 1, "installSoftware": [ ', (New-Object System.Text.UTF8Encoding($false)))
+            $invalid = & $readCli (& $invokeCli @('-Action', 'plan', '-RequestFile', $broken)) @(2)
+            if ($invalid.error.code -ne 'invalidRequest') { Add-Failure 'CLI plan d''une demande cassée : invalidRequest attendu' }
+
+            if ($plan.result.canApply) {
+                $apply = & $readCli (& $invokeCli @('-Action', 'apply', '-PlanFile', $planFile, '-Simulation', '-Format', 'Json')) @(0)
+                $statuses = @($apply.result.actions | ForEach-Object { $_.status } | Sort-Object -Unique)
+                if (($statuses -join ',') -ne 'simulated') { Add-Failure ('CLI apply en simulation : états {0}' -f ($statuses -join ',')) }
+                $status = & $readCli (& $invokeCli @('-Action', 'status', '-RunId', [string]$apply.runId, '-Format', 'Json')) @(0)
+                Add-ReportLine ('  status : {0}, {1}' -f $status.result.runState, $status.result.outcome)
+                if ($status.result.runState -ne 'completed') { Add-Failure 'CLI status : exécution en simulation non terminée' }
+            } else {
+                # Poste sans winget ou sans réseau (intégration continue) : apply refuse avant toute exécution.
+                $apply = & $readCli (& $invokeCli @('-Action', 'apply', '-PlanFile', $planFile, '-Simulation', '-Format', 'Json')) @(3)
+                if ($apply.error.code -ne 'blocked') { Add-Failure ('CLI apply d''un plan bloqué : {0} au lieu de blocked' -f $apply.error.code) }
+            }
+        } finally {
+            Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     Invoke-Stage 'Journal de cette vérification' {
         $path = $script:context.Log.FilePath
         if (Test-Path -LiteralPath $path) {
