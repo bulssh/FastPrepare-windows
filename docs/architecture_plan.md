@@ -1285,6 +1285,26 @@ confirmation, ni droits, ni verrou).
   pendant une installation (`status` : `interrupted`, action en cours `unknown`), simulation
   (code 0) ; aucun fichier temporaire laissé.
 
+### Interface en ligne de commande (DEC41) — étape 4 : livraison
+
+- Paquet : `tools\Build-Usb.ps1` copiait déjà `FastPrepare.Cli.ps1` ; `tests\Package.Tests.ps1`
+  construit le paquet dans un chemin avec espaces et accents, compare son `src\` à celui du dépôt,
+  vérifie l'absence de tests et de documentation, lance `help` depuis le paquet (processus sans
+  bureau) et y construit la fenêtre (sans affichage, en simulation).
+- Contrat : `help` publie la liste des codes d'erreur (`errorCodes` : code, code de sortie, actions,
+  conduite à tenir). Un test relève les codes émis dans le code de la CLI et vérifie qu'ils sont tous
+  annoncés, et seulement eux.
+- Tests ajoutés : refus `planStale` quand une entrée du catalogue change après le plan ; secret
+  fictif (lien, arguments, override du catalogue, erreur du moteur) absent de toutes les sorties
+  (JSON, texte, diagnostics, avancement, invite de confirmation) et des fichiers publics (plan,
+  état), alors qu'il a bien circulé jusqu'au moteur.
+- `tools\Invoke-VmCheck.ps1` : nouvelle phase « Ligne de commande », dans de vrais processus sans
+  bureau : `help`, `inspect`, `plan` (simulation), demande cassée (code 2), `apply -Simulation` et
+  `status` (ou refus `blocked` si le poste n'a pas de quoi appliquer le plan). Elle tourne aussi
+  dans l'intégration continue.
+- Documentation pour un agent : [docs/cli.md](cli.md) (parcours, enveloppe, demande, champs des
+  résultats, codes d'erreur et conduite à tenir, reprise après une interruption, limites).
+
 ---
 
 ## 10. Recettes d'extension — ajouter une fonctionnalité

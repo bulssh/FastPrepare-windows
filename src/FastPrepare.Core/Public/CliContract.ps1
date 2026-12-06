@@ -58,6 +58,29 @@ $script:CliExitMeanings = @(
     @{ Code = 5; Meaning = "Défaillance interne, ou résultat illisible (détail dans le journal et sur stderr)." }
 )
 
+# Codes d'erreur (error.code de l'enveloppe) : liste complète, vérifiée par les tests contre le code.
+# Ce qu'un agent doit faire est dans le sens : refaire le plan, attendre, ou laisser la main au technicien.
+$script:CliErrorCodes = @(
+    @{ Code = 'invalidArguments'; Exit = 2; Actions = 'toutes'; Meaning = 'Ligne de commande invalide : action ou format inconnu, paramètre manquant, en trop ou sans objet, -RunId qui n''est pas un GUID, dossier de -OutFile absent.' }
+    @{ Code = 'notAvailable'; Exit = 2; Actions = 'toutes'; Meaning = 'Action prévue au contrat mais pas encore disponible dans cette version.' }
+    @{ Code = 'invalidRequest'; Exit = 2; Actions = 'plan'; Meaning = 'Demande illisible, trop grosse, mal formée ou refusée (propriété, type ou identifiant inconnu, doublon) : corriger la demande.' }
+    @{ Code = 'invalidPlan'; Exit = 2; Actions = 'apply'; Meaning = 'Fichier de plan absent, illisible ou mal formé : refaire plan.' }
+    @{ Code = 'unknownRunId'; Exit = 2; Actions = 'status'; Meaning = 'Aucune exécution de ce numéro dans le dossier des journaux de la clé.' }
+    @{ Code = 'modeMismatch'; Exit = 3; Actions = 'apply'; Meaning = 'Plan construit dans l''autre mode (Simulation ou Real) : relancer apply dans le mode du plan, ou refaire plan.' }
+    @{ Code = 'planExpired'; Exit = 3; Actions = 'apply'; Meaning = 'Plan de plus de 4 heures : refaire inspect puis plan.' }
+    @{ Code = 'planRejected'; Exit = 3; Actions = 'apply'; Meaning = 'La demande du plan n''est plus acceptée par le catalogue actuel : refaire inspect puis plan.' }
+    @{ Code = 'notAdministrator'; Exit = 3; Actions = 'apply'; Meaning = 'Mode réel sans droits administrateur : console ouverte avec « Exécuter en tant qu''administrateur ».' }
+    @{ Code = 'stateUnavailable'; Exit = 3; Actions = 'apply'; Meaning = 'Mode réel : dossier des journaux de la clé non inscriptible (clé en lecture seule), état de l''exécution impossible à écrire.' }
+    @{ Code = 'busy'; Exit = 3; Actions = 'apply'; Meaning = 'Une préparation est déjà en cours sur le poste (fenêtre FastPrepare ou autre apply) : attendre sa fin.' }
+    @{ Code = 'targetMismatch'; Exit = 3; Actions = 'apply'; Meaning = 'Plan construit pour un autre poste (nom, numéro de série, fabricant ou modèle).' }
+    @{ Code = 'planStale'; Exit = 3; Actions = 'apply'; Meaning = 'Le poste, config.json, le catalogue ou les actions ont changé depuis le plan (empreinte différente) : refaire inspect puis plan.' }
+    @{ Code = 'blocked'; Exit = 3; Actions = 'apply'; Meaning = 'Plan reconstruit non applicable : une vérification préalable est en échec (motifs dans le message).' }
+    @{ Code = 'confirmationUnavailable'; Exit = 3; Actions = 'apply'; Meaning = 'Mode réel sans console interactive du poste (-NonInteractive, entrée redirigée, session SSH) : le technicien lance apply lui-même.' }
+    @{ Code = 'confirmationRefused'; Exit = 3; Actions = 'apply'; Meaning = 'Le technicien n''a pas tapé oui : rien n''est lancé.' }
+    @{ Code = 'stateUnreadable'; Exit = 5; Actions = 'status'; Meaning = 'État de l''exécution illisible ou incohérent.' }
+    @{ Code = 'internal'; Exit = 5; Actions = 'toutes'; Meaning = 'Défaillance interne : détail dans le journal et sur stderr.' }
+)
+
 # Capacités par étape (identifiant de StepOrder.ps1). Seules les étapes réellement câblées dans la
 # CLI y figurent ; toute autre étape est « unsupported » (à faire depuis la fenêtre).
 # export-inventory : action ajoutée d'office par le moteur quand l'inventaire n'a pas été exporté
@@ -221,6 +244,7 @@ function Get-CliContract {
         [ordered]@{ name = $parameter.Name; type = $parameter.Type; description = $parameter.Description }
     }
     $exitCodes = foreach ($entry in $script:CliExitMeanings) { [ordered]@{ code = [int]$entry.Code; meaning = [string]$entry.Meaning } }
+    $errorCodes = foreach ($entry in $script:CliErrorCodes) { [ordered]@{ code = [string]$entry.Code; exitCode = [int]$entry.Exit; actions = [string]$entry.Actions; meaning = [string]$entry.Meaning } }
     $statuses = foreach ($key in $script:CliCapabilityStatuses.Keys) { [ordered]@{ status = $key; meaning = $script:CliCapabilityStatuses[$key] } }
     return [ordered]@{
         contractVersion = $script:CliContractVersion
@@ -241,7 +265,8 @@ function Get-CliContract {
         actions         = @($actions)
         parameters      = @($parameters)
         exitCodes       = @($exitCodes)
-        request         = [ordered]@{
+        errorCodes      = @($errorCodes)
+        request       = [ordered]@{
             schemaVersion = 1
             fields        = @(
                 [ordered]@{ name = 'schemaVersion'; type = 'integer'; required = $true; description = 'Toujours 1.' }
@@ -283,6 +308,9 @@ function Format-CliText {
         $lines.Add('')
         $lines.Add('Codes de sortie :')
         foreach ($code in @($contract.exitCodes)) { $lines.Add(('  {0} : {1}' -f $code.code, $code.meaning)) }
+        $lines.Add('')
+        $lines.Add('Codes d''erreur (error.code) :')
+        foreach ($code in @($contract.errorCodes)) { $lines.Add(('  {0,-24} {1}  {2} — {3}' -f $code.code, $code.exitCode, $code.actions, $code.meaning)) }
         $lines.Add('')
         $lines.Add('Demande v1 (fichier JSON) :')
         foreach ($field in @($contract.request.fields)) { $lines.Add(('  {0} ({1}) : {2}' -f $field.name, $field.type, $field.description)) }

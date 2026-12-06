@@ -232,7 +232,11 @@ le reste se fait depuis la fenêtre (`help` donne la matrice des capacités).
 En `-Format Json` (défaut), la sortie standard porte un seul document JSON UTF-8, même en cas
 d'erreur ; les diagnostics vont sur la sortie d'erreur. Codes de sortie : `0` réussi, `2` commande
 ou données invalides, `3` exécution refusée avant toute modification, `4` exécution incomplète,
-`5` défaillance interne.
+`5` défaillance interne. Chaque erreur porte un code (`error.code`, liste dans `help`).
+
+Référence complète pour un agent (parcours, champs de chaque réponse, codes d'erreur et conduite
+à tenir, reprise après une interruption) : [docs/cli.md](docs/cli.md). `tools\Build-Usb.ps1` copie
+`FastPrepare.Cli.ps1` sur la clé avec la fenêtre.
 
 ## Adapter l'outil à un parc
 

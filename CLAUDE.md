@@ -60,7 +60,8 @@ Profils entreprise (création et mise à jour ; le menu latéral ne fait que cho
 logiciels et Analyse de disque (outil en lecture seule, itération 19). Une action = un bouton,
 toujours en bas à droite (pied de la fenêtre : Suivant, « Tout tester », Lancer).
 À côté de la fenêtre, `FastPrepare.Cli.ps1` (DEC41) : même chaîne (relevé, plan, moteur) sans WPF,
-contrat dans `Core/Public/CliContract.ps1`, répartition dans `Application/Cli.ps1`.
+contrat dans `Core/Public/CliContract.ps1`, répartition dans `Application/Cli.ps1`, référence
+pour un agent dans `docs/cli.md` (à tenir à jour avec `help`).
 19 étapes d'exécution, ordre dans `Application/StepOrder.ps1`. Recettes pour ajouter une étape, une
 section, un logiciel : `docs/architecture_plan.md` §10.
 
@@ -71,13 +72,15 @@ section, un logiciel : `docs/architecture_plan.md` §10.
 | `tools\Invoke-Lint.ps1` | PSScriptAnalyzer + encodages (doit être sans constat) |
 | `tools\Invoke-TestsCi.ps1` | Tous les tests, un processus par fichier, délai maximal (méthode recommandée) |
 | `tools\Invoke-Tests.ps1` | Tous les tests dans un seul processus |
-| `tools\Invoke-VmCheck.ps1` | Sur un poste de test : relevé réel en lecture, simulation complète, construction de la fenêtre ; écrit `resultat-vm.txt` |
+| `tools\Invoke-VmCheck.ps1` | Sur un poste de test : relevé réel en lecture, simulation complète, construction de la fenêtre, ligne de commande dans de vrais processus ; écrit `resultat-vm.txt` |
 | `FastPrepare.Cli.ps1 -Action help` | Ligne de commande (DEC41) : contrat JSON ; `inspect` relève le poste et `plan -RequestFile` construit le plan, en lecture seule ; `apply -PlanFile` l'exécute après contrôles et confirmation (`oui`, mode réel), `status -RunId` relit l'état écrit sur la clé ; verrou commun avec la fenêtre |
 | `Lancer.cmd -Simulation` | L'outil, sans rien modifier (**toujours ce mode-là hors VM** : sans paramètre, l'outil s'ouvre en mode réel) |
 
 L'intégration continue (`.github/workflows/ci.yml`, Windows PowerShell 5.1) lance les trois premières
-à chaque envoi sur `main`. État au 6 décembre 2026 : 2 340 tests, lint sans constat, vérification sans
-fenêtre réussie sur le poste de développement.
+à chaque envoi sur `main`. État au 6 décembre 2026 : 2 348 tests, lint sans constat, vérification sans
+fenêtre réussie sur le poste de développement. Pour compter les tests, additionner les lignes
+`TOTAL passed=` affichées par `Invoke-TestsCi.ps1`, pas les fichiers de `tools\out` : des fichiers de
+tests de même nom dans plusieurs dossiers y écrasent leur résultat.
 
 ## Pièges déjà rencontrés
 
