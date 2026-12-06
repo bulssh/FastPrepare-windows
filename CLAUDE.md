@@ -78,9 +78,9 @@ section, un logiciel : `docs/architecture_plan.md` §10.
 
 L'intégration continue (`.github/workflows/ci.yml`, Windows PowerShell 5.1) lance les trois premières
 à chaque envoi sur `main`. État au 6 décembre 2026 : 2 348 tests, lint sans constat, vérification sans
-fenêtre réussie sur le poste de développement. Pour compter les tests, additionner les lignes
-`TOTAL passed=` affichées par `Invoke-TestsCi.ps1`, pas les fichiers de `tools\out` : des fichiers de
-tests de même nom dans plusieurs dossiers y écrasent leur résultat.
+fenêtre réussie sur le poste de développement. `Invoke-TestsCi.ps1` affiche le total à la fin
+(`TOTAL GÉNÉRAL`) ; avant le 6 décembre, des fichiers de tests de même nom dans plusieurs dossiers
+s'écrasaient dans `tools\out` et faussaient un total refait à la main.
 
 ## Pièges déjà rencontrés
 

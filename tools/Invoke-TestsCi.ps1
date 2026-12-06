@@ -1,7 +1,9 @@
 ﻿<#
     Tests pour l'intégration continue : chaque fichier de tests est lancé dans son propre
     processus Windows PowerShell, avec un délai maximal. Un fichier qui se bloque est arrêté et
-    signalé, sans empêcher les autres. Affiche les tests en échec, puis un bilan.
+    signalé, sans empêcher les autres. Affiche les tests en échec, puis un bilan par fichier (chemin
+    relatif au dossier tests) et le total général. Résultats dans tools\out, un fichier par fichier
+    de tests, nommé d'après son chemin (ex. FastPrepare.Core.DiskUsage.Tests.result.txt).
 
     Usage : tools\Invoke-TestsCi.ps1 [-TimeoutSeconds 300] [-Filter '*Step*']
 #>
@@ -33,11 +35,15 @@ foreach ($container in $result.Containers) {
 [System.IO.File]::WriteAllLines($ResultPath, $lines)
 '@
 
-$files = @(Get-ChildItem -Path (Join-Path $root 'tests') -Filter $Filter -Recurse | Sort-Object -Property FullName)
+$testsRoot = Join-Path $root 'tests'
+$files = @(Get-ChildItem -Path $testsRoot -Filter $Filter -Recurse | Sort-Object -Property FullName)
 $summary = New-Object System.Collections.Generic.List[string]
 $failed = $false
+$totals = @{ Passed = 0; Failed = 0; Skipped = 0 }
 foreach ($file in $files) {
-    $resultPath = Join-Path $out ($file.BaseName + '.result.txt')
+    # Nom relatif au dossier tests : deux fichiers de même nom dans deux dossiers ne s'écrasent pas.
+    $relative = $file.FullName.Substring($testsRoot.Length + 1)
+    $resultPath = Join-Path $out (($relative -replace '\.ps1$', '' -replace '[\\/]', '.') + '.result.txt')
     if (Test-Path -LiteralPath $resultPath) { Remove-Item -LiteralPath $resultPath -Force }
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $process = Start-Process -FilePath 'powershell.exe' -PassThru -WindowStyle Hidden -ArgumentList @(
@@ -45,24 +51,28 @@ foreach ($file in $files) {
     $finished = $process.WaitForExit($TimeoutSeconds * 1000)
     if (-not $finished) {
         & taskkill.exe /PID $process.Id /T /F | Out-Null
-        $summary.Add(('BLOQUE   {0} (arrêté après {1} s)' -f $file.Name, $TimeoutSeconds))
+        $summary.Add(('BLOQUE   {0} (arrêté après {1} s)' -f $relative, $TimeoutSeconds))
         $failed = $true
         continue
     }
     $seconds = [int]$watch.Elapsed.TotalSeconds
     if (-not (Test-Path -LiteralPath $resultPath)) {
-        $summary.Add(('ERREUR   {0} (aucun résultat, code {1}, {2} s)' -f $file.Name, $process.ExitCode, $seconds))
+        $summary.Add(('ERREUR   {0} (aucun résultat, code {1}, {2} s)' -f $relative, $process.ExitCode, $seconds))
         $failed = $true
         continue
     }
     $lines = @(Get-Content -LiteralPath $resultPath -Encoding UTF8)
     $bad = @($lines | Where-Object { $_ -match '^(ECHEC|CONTENEUR)' })
     if ($bad.Count -gt 0) { $failed = $true }
-    $summary.Add(('{0} {1} — {2} ({3} s)' -f $(if ($bad.Count -gt 0) { 'ECHEC   ' } else { 'OK      ' }), $file.Name, $lines[0], $seconds))
+    if ($lines[0] -match 'passed=(\d+) failed=(\d+) skipped=(\d+)') {
+        $totals.Passed += [int]$Matches[1]; $totals.Failed += [int]$Matches[2]; $totals.Skipped += [int]$Matches[3]
+    }
+    $summary.Add(('{0} {1} — {2} ({3} s)' -f $(if ($bad.Count -gt 0) { 'ECHEC   ' } else { 'OK      ' }), $relative, $lines[0], $seconds))
     foreach ($line in $bad) { $summary.Add('    ' + $line) }
 }
 
 Write-Output ''
 Write-Output '===== BILAN ====='
 $summary | ForEach-Object { Write-Output $_ }
+Write-Output ('TOTAL GÉNÉRAL : {0} fichier(s), {1} réussi(s), {2} en échec, {3} ignoré(s)' -f $files.Count, $totals.Passed, $totals.Failed, $totals.Skipped)
 if ($failed) { exit 1 }
