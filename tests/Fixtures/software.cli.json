@@ -1,0 +1,40 @@
+{
+  "CatalogVersion": 1,
+  "Software": [
+    {
+      "Id": "7-zip",
+      "Label": "7-Zip",
+      "DefaultChecked": true,
+      "Install": {
+        "Type": "winget",
+        "Id": "7zip.7zip",
+        "Source": "winget",
+        "Override": ""
+      }
+    },
+    {
+      "Id": "mozilla-firefox",
+      "Label": "Mozilla Firefox (français)",
+      "DefaultChecked": true,
+      "Install": {
+        "Type": "winget",
+        "Id": "Mozilla.Firefox.fr",
+        "Source": "winget",
+        "Override": ""
+      }
+    },
+    {
+      "Id": "outil-exemple",
+      "Label": "Outil d'exemple",
+      "DefaultChecked": false,
+      "Install": {
+        "Type": "download",
+        "Url": "https://telechargement.exemple.test/outil/setup-exemple.msi",
+        "FileName": "setup-exemple.msi",
+        "Sha256": "",
+        "ExpectedSigner": "Éditeur d'exemple",
+        "Arguments": ""
+      }
+    }
+  ]
+}

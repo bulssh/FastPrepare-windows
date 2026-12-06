@@ -40,6 +40,12 @@ Describe 'New-CliEnvelope' {
         @($envelope.Keys) -join ',' | Should -Be 'schemaVersion,action,status,warnings,error,result'
     }
 
+    It 'planId et runId : ajoutés à l''enveloppe seulement s''ils sont fournis' {
+        (New-CliEnvelope -Action 'plan' -Result @{} -PlanId 'p-1').planId | Should -Be 'p-1'
+        @((New-CliEnvelope -Action 'plan' -Result @{}).Keys) | Should -Not -Contain 'planId'
+        (New-CliEnvelope -Action 'status' -Result @{} -RunId 'r-1').runId | Should -Be 'r-1'
+    }
+
     It 'erreur : status error, { code, message }, aucun résultat' {
         $envelope = New-CliEnvelope -Action 'xyz' -ErrorCode 'invalidArguments' -ErrorMessage 'non'
         $envelope.status | Should -Be 'error'
@@ -61,29 +67,36 @@ Describe 'Codes de sortie' {
 }
 
 Describe 'Get-CliCapability' {
-    It 'une ligne par étape, dans l''ordre ; rien n''est annoncé tant que rien n''est câblé' {
+    It 'une ligne par étape, dans l''ordre ; seules les étapes câblées sont annoncées' {
         $steps = @(
             [pscustomobject]@{ Id = 'export-inventory'; Title = 'Inventaire'; Section = 10 }
+            [pscustomobject]@{ Id = 'remove-onedrive'; Title = 'OneDrive'; Section = 3 }
             [pscustomobject]@{ Id = 'install-software'; Title = 'Logiciels'; Section = 8 }
         )
         $capabilities = @(Get-CliCapability -Step $steps)
-        $capabilities.Count | Should -Be 2
+        $capabilities.Count | Should -Be 3
         $capabilities[0].rank | Should -Be 1
-        $capabilities[1].step | Should -Be 'install-software'
-        $capabilities[1].section | Should -Be 8
-        foreach ($capability in $capabilities) {
-            $capability.status | Should -Be 'unsupported'
-            $capability.requestField | Should -BeNullOrEmpty
-        }
+        $capabilities[0].status | Should -Be 'plannable'
+        $capabilities[0].requestField | Should -BeNullOrEmpty
+        $capabilities[1].status | Should -Be 'unsupported'
+        $capabilities[2].step | Should -Be 'install-software'
+        $capabilities[2].section | Should -Be 8
+        $capabilities[2].status | Should -Be 'plannable'
+        $capabilities[2].requestField | Should -Be 'installSoftware'
+        Get-CliStepStatus -StepId 'join-domain' | Should -Be 'unsupported'
+    }
+
+    It 'plan valable 4 heures (décision du 06/12)' {
+        (Get-CliPlanLifetime).TotalHours | Should -Be 4
     }
 }
 
 Describe 'Get-CliContract' {
     BeforeAll { $script:Contract = Get-CliContract -Capability @([ordered]@{ rank = 1; step = 'export-inventory'; status = 'unsupported' }) }
 
-    It 'les cinq actions du contrat ; help et inspect disponibles, les autres annoncées comme non disponibles' {
+    It 'les cinq actions du contrat ; help, inspect et plan disponibles, les autres annoncées comme non disponibles' {
         @($script:Contract.actions | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect,plan,apply,status'
-        @($script:Contract.actions | Where-Object { $_.available } | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect'
+        @($script:Contract.actions | Where-Object { $_.available } | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect,plan'
         ($script:Contract.actions | Where-Object { $_.name -eq 'help' }).requiresAdministrator | Should -BeFalse
         ($script:Contract.actions | Where-Object { $_.name -eq 'apply' }).requiresAdministrator | Should -BeTrue
     }
@@ -92,7 +105,7 @@ Describe 'Get-CliContract' {
         @($script:Contract.exitCodes | ForEach-Object { $_.code }) -join ',' | Should -Be '0,2,3,4,5'
         ($script:Contract.exitCodes | Where-Object { $_.code -eq 2 }).meaning | Should -Match 'invalides'
         ($script:Contract.exitCodes | Where-Object { $_.code -eq 5 }).meaning | Should -Match '^Défaillance interne'
-        @($script:Contract.envelope.Keys) -join ',' | Should -Be 'schemaVersion,action,status,warnings,error,result'
+        @($script:Contract.envelope.Keys) -join ',' | Should -Be 'schemaVersion,action,status,warnings,error,result,planId,runId'
         $script:Contract.request.schemaVersion | Should -Be 1
         @($script:Contract.request.fields | ForEach-Object { $_.name }) | Should -Contain 'installSoftware'
         @($script:Contract.request.example.installSoftware) -join ',' | Should -Be '7-zip,mozilla-firefox'
@@ -112,7 +125,7 @@ Describe 'Format-CliText' {
     It 'aide : actions, codes de sortie, demande' {
         $text = Format-CliText -Envelope (New-CliEnvelope -Action 'help' -Result (Get-CliContract))
         $text | Should -Match 'contrat v1'
-        $text | Should -Match 'plan \[pas encore disponible\]'
+        $text | Should -Match 'apply \[pas encore disponible\]'
         $text | Should -Match '5 : Défaillance interne'
         $text | Should -Match 'installSoftware'
     }

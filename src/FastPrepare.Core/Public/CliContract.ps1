@@ -16,9 +16,9 @@ $script:CliActions = @(
         Parameters = @('Format'); Required = @()
         Description = "Relevé du poste en lecture seule (rien n'est installé, réparé ni modifié) : identité, état de chaque partie du relevé, catalogue des logiciels, capacités. Écrit le journal habituel sur la clé. Certaines parties demandent les droits administrateur : leur état le dit."
         Example = 'powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action inspect -Format Json' }
-    [ordered]@{ Name = 'plan'; Available = $false; RequiresAdministrator = $false; ReadsMachine = $true
-        Parameters = @('RequestFile', 'OutFile', 'Format'); Required = @('RequestFile')
-        Description = "Valide une demande, construit le plan ordonné et indique ce qui bloque son exécution ; le fichier produit (-OutFile) se soumet à apply."
+    [ordered]@{ Name = 'plan'; Available = $true; RequiresAdministrator = $false; ReadsMachine = $true
+        Parameters = @('RequestFile', 'OutFile', 'Format', 'Simulation', 'Real'); Required = @('RequestFile')
+        Description = "Valide une demande, relève le poste en lecture seule, construit le plan ordonné avec le moteur de la fenêtre et indique ce qui bloque son exécution (canApply, blockers). Une vérification en échec bloque, une vérification à surveiller avertit. Le fichier produit (-OutFile) se soumet à apply ; valable 4 heures, sur ce poste, dans ce mode. Rien n'est installé ni réparé."
         Example = 'powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action plan -RequestFile .\demande.json -OutFile .\plan.json -Format Json' }
     [ordered]@{ Name = 'apply'; Available = $false; RequiresAdministrator = $true; ReadsMachine = $true
         Parameters = @('PlanFile', 'Format', 'Simulation', 'Real'); Required = @('PlanFile')
@@ -37,8 +37,8 @@ $script:CliParameters = @(
     [ordered]@{ Name = 'OutFile'; Type = 'path'; Description = 'Fichier où écrire le plan (plan, facultatif).' }
     [ordered]@{ Name = 'PlanFile'; Type = 'path'; Description = 'Plan produit par plan (apply).' }
     [ordered]@{ Name = 'RunId'; Type = 'string'; Description = 'Identifiant renvoyé par apply (status).' }
-    [ordered]@{ Name = 'Simulation'; Type = 'switch'; Description = 'apply : essai à blanc, rien n''est modifié.' }
-    [ordered]@{ Name = 'Real'; Type = 'switch'; Description = 'apply : mode réel (défaut : Execution.DefaultMode de config.json, comme la fenêtre).' }
+    [ordered]@{ Name = 'Simulation'; Type = 'switch'; Description = 'plan et apply : essai à blanc, rien n''est modifié (le plan retient son mode ; apply refuse un plan fait dans l''autre mode).' }
+    [ordered]@{ Name = 'Real'; Type = 'switch'; Description = 'plan et apply : mode réel (défaut : Execution.DefaultMode de config.json, comme la fenêtre).' }
 )
 
 $script:CliExitCodes = [ordered]@{
@@ -60,7 +60,33 @@ $script:CliExitMeanings = @(
 
 # Capacités par étape (identifiant de StepOrder.ps1). Seules les étapes réellement câblées dans la
 # CLI y figurent ; toute autre étape est « unsupported » (à faire depuis la fenêtre).
-$script:CliStepSupport = @{}
+# export-inventory : action ajoutée d'office par le moteur quand l'inventaire n'a pas été exporté
+# au relevé (DEC10 ; la CLI n'exporte rien au relevé), sans champ de demande.
+$script:CliStepSupport = @{
+    'export-inventory' = @{ Status = 'plannable'; RequestField = $null }
+    'install-software' = @{ Status = 'plannable'; RequestField = 'installSoftware' }
+}
+
+# Durée de validité d'un plan (décision du 06/12) : au-delà, apply demande de refaire le plan.
+$script:CliPlanLifetimeHours = 4
+
+function Get-CliPlanLifetime {
+    <# Durée de validité d'un plan de la CLI. #>
+    [CmdletBinding()]
+    [OutputType([TimeSpan])]
+    param()
+    return [TimeSpan]::FromHours($script:CliPlanLifetimeHours)
+}
+
+function Get-CliStepStatus {
+    <# Statut CLI d'une étape : plannable, executable, interactionRequired ou unsupported. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$StepId)
+    $support = $script:CliStepSupport[$StepId]
+    if ($support) { return [string]$support.Status }
+    return 'unsupported'
+}
 
 $script:CliCapabilityStatuses = [ordered]@{
     plannable           = 'Planifiable par la CLI (plan), exécution non encore câblée.'
@@ -130,12 +156,15 @@ function New-CliEnvelope {
         $Result = $null,
         [AllowEmptyCollection()][string[]]$Warnings = @(),
         [string]$ErrorCode,
-        [string]$ErrorMessage
+        [string]$ErrorMessage,
+        # Identifiant du plan (plan) ou de l'exécution (apply, status), ajouté à l'enveloppe.
+        [string]$PlanId,
+        [string]$RunId
     )
     $errorObject = $null
     if ($ErrorCode) { $errorObject = [ordered]@{ code = $ErrorCode; message = $ErrorMessage } }
     $definition = Get-CliActionDefinition -Name $Action
-    return [ordered]@{
+    $envelope = [ordered]@{
         schemaVersion = $script:CliContractVersion
         action        = $(if ($definition) { $definition.Name } else { [string]$Action })
         status        = $(if ($errorObject) { 'error' } else { 'ok' })
@@ -143,6 +172,9 @@ function New-CliEnvelope {
         error         = $errorObject
         result        = $Result
     }
+    if ($PlanId) { $envelope.planId = $PlanId }
+    if ($RunId) { $envelope.runId = $RunId }
+    return $envelope
 }
 
 function Get-CliCapability {
@@ -202,6 +234,8 @@ function Get-CliContract {
             warnings      = 'Avertissements (liste de textes).'
             error         = 'null, ou { code, message } : message public, jamais une exception brute.'
             result        = 'Données de l''action (null en cas d''erreur).'
+            planId        = 'plan : identifiant du plan construit.'
+            runId         = 'apply et status : identifiant de l''exécution.'
         }
         actions         = @($actions)
         parameters      = @($parameters)
@@ -271,6 +305,25 @@ function Format-CliText {
         $lines.Add('')
         $lines.Add('Capacités de la CLI :')
         foreach ($capability in @($inspection.capabilities)) { $lines.Add(('  {0:00}. {1,-24} {2}' -f $capability.rank, $capability.step, $capability.status)) }
+    } elseif ($Envelope.action -eq 'plan') {
+        $plan = $Envelope.result
+        $lines.Add(('Plan {0} — poste {1} ({2} {3}, N/S {4}), mode {5}' -f $plan.planId, $plan.target.hostName, $plan.target.manufacturer, $plan.target.model, $plan.target.serialNumber, $plan.mode))
+        $lines.Add(('Valable jusqu''au {0} (UTC) — empreinte {1}' -f $plan.expiresAt, $plan.fingerprint))
+        $lines.Add('')
+        $lines.Add(('Actions ({0}) :' -f @($plan.actions).Count))
+        foreach ($action in @($plan.actions)) {
+            $lines.Add(('  {0}. [étape {1:00} · {2}] {3} — CLI : {4}' -f $action.index, $action.stepNumber, $action.stepId, $action.target, $action.cliStatus))
+        }
+        $lines.Add('')
+        $lines.Add('Vérifications :')
+        foreach ($check in @($plan.checks)) { $lines.Add(('  {0,-8} {1} : {2}' -f $check.status, $check.title, (@($check.lines) -join ' ; '))) }
+        $lines.Add('')
+        if ($plan.canApply) { $lines.Add('Applicable : oui') }
+        else {
+            $lines.Add('Applicable : non')
+            foreach ($blocker in @($plan.blockers)) { $lines.Add(('  - {0}' -f $blocker)) }
+        }
+        if ($plan.planFile) { $lines.Add(('Fichier du plan : {0}' -f $plan.planFile)) }
     }
     foreach ($warning in @($Envelope.warnings)) { $lines.Add(('ATTENTION : {0}' -f $warning)) }
     return ($lines.ToArray() -join "`r`n")

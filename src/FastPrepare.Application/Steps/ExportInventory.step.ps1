@@ -8,7 +8,9 @@ Register-Step -Id 'export-inventory' -Section 10 -Title 'Export de l''inventaire
     param($Selection, $Snapshot, $Context)
     $export = $Snapshot.InventoryExport
     if ($export -and $export.Path) { return }
-    New-StepAction -Label 'Inventaire N/S + MAC : nouvel essai d''export (échec au démarrage)' -Parameters @{
+    # Relevé sans export (CLI : rien n'est écrit au relevé) ou export en échec au démarrage (fenêtre).
+    $label = if ($null -eq $export) { 'Inventaire N/S + MAC : export dans le dossier des journaux' } else { 'Inventaire N/S + MAC : nouvel essai d''export (échec au démarrage)' }
+    New-StepAction -Label $label -Parameters @{
         Kind          = 'ExportInventory'
         Identity      = $Snapshot.Identity
         InventoryText = [string]$Snapshot.InventoryText

@@ -183,6 +183,16 @@ ou un script : mêmes modules, même catalogue, même plan et même moteur.
 ```powershell
 powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action help -Format Json
 powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action inspect -Format Json
+powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action plan -RequestFile .\demande.json -OutFile .\plan.json -Format Json
+```
+
+Exemple de demande (`demande.json`, UTF-8) :
+
+```json
+{
+  "schemaVersion": 1,
+  "installSoftware": ["7-zip", "mozilla-firefox"]
+}
 ```
 
 - `help` décrit tout le contrat : actions, paramètres, codes de sortie, format de la demande et ce
@@ -190,8 +200,14 @@ powershell.exe -NoProfile -NonInteractive -File .\FastPrepare.Cli.ps1 -Action in
 - `inspect` relève le poste **en lecture seule** (rien n'est installé, réparé ni modifié) : identité,
   état de chaque partie du relevé (`available`, `partial`, `unknown`, avec le motif, par exemple des
   droits administrateur manquants), identifiants du catalogue utilisables dans une demande.
-- `plan`, `apply` et `status` sont annoncés par `help` et arrivent par étapes ; en attendant, ils
-  répondent « pas encore disponible » (code 2).
+- `plan` valide la demande (champs, types et identifiants du catalogue, sans doublon), relève le
+  poste en lecture seule et construit **le même plan que la fenêtre**. Il liste les actions dans
+  l'ordre d'exécution, les vérifications de la page Vérifications et ce qui bloquerait l'exécution
+  (`canApply`, `blockers`) : une vérification en échec bloque, une vérification à surveiller
+  avertit. Avec `-OutFile`, le plan est écrit pour `apply` ; il vaut 4 heures, pour ce poste et ce
+  mode, et porte une empreinte. Rien n'est installé ni réparé.
+- `apply` et `status` sont annoncés par `help` et arrivent à l'étape suivante ; en attendant, ils
+  répondent « pas encore disponible » (code 2), et tout plan est `canApply: false`.
 
 En `-Format Json` (défaut), la sortie standard porte un seul document JSON UTF-8, même en cas
 d'erreur ; les diagnostics vont sur la sortie d'erreur. Codes de sortie : `0` réussi, `2` commande

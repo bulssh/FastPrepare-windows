@@ -65,6 +65,33 @@ Describe 'Fenêtre principale (construction WPF)' -Skip:(-not $script:OnWindows)
         }
     }
 
+    It 'parité fenêtre et CLI (DEC41) : mêmes logiciels cochés et même demande = mêmes actions, même ordre' {
+        $catalog = @((Read-SoftwareCatalog -Path (Join-Path (Get-RepoRoot) 'tests\Fixtures\software.cli.json')).Entries)
+        InModuleScope FastPrepare.UI -Parameters @{ Catalog = $catalog; Snapshot = (New-TestSnapshot) } {
+            param($Catalog, $Snapshot)
+            $saved = $script:Context.SoftwareCatalog
+            $section = Get-UiSection -Id 'software'
+            try {
+                $script:Context.SoftwareCatalog = $Catalog
+                Update-SoftwareCheckList -Section $section -Context $script:Context -KeepState:$false
+                foreach ($check in $section.State.Checks) { $check.IsChecked = @('mozilla-firefox', '7-zip') -contains [string]$check.Tag }
+                $uiPlan = New-ExecutionPlan -Selection (Get-CurrentSelection) -Snapshot $Snapshot -Context $script:Context
+
+                $request = (ConvertFrom-CliRequestText -Text '{ "schemaVersion": 1, "installSoftware": ["mozilla-firefox", "7-zip"] }' -Catalog $Catalog).Request
+                $cliPlan = New-ExecutionPlan -Selection (ConvertTo-CliSelection -Request $request) -Snapshot $Snapshot -Context $script:Context
+
+                $describe = { param($plan) @($plan.Actions | Where-Object { $_.StepId -eq 'install-software' } | ForEach-Object { '{0}|{1}|{2}' -f $_.StepNumber, $_.Parameters.Software.Id, $_.Label }) -join "`n" }
+                (& $describe $cliPlan) | Should -Be (& $describe $uiPlan)
+                @($cliPlan.Actions | Where-Object { $_.StepId -eq 'install-software' }).Count | Should -Be 2
+                # Seule la demande compte côté CLI : aucune autre action (le relevé de test a déjà exporté l'inventaire).
+                @($cliPlan.Actions | Where-Object { $_.StepId -ne 'install-software' }).Count | Should -Be 0
+            } finally {
+                $script:Context.SoftwareCatalog = $saved
+                Update-SoftwareCheckList -Section $section -Context $script:Context -KeepState:$false
+            }
+        }
+    }
+
     It 'menu latéral en 1280 × 720 : toutes les entrées visibles sans défiler, mémo de config.json compris' {
         $configPath = Join-Path $PSScriptRoot '..\..\config.json'
         $reminders = @((Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json).ManualReminders)

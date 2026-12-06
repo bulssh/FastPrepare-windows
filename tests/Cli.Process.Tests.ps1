@@ -42,6 +42,7 @@ Describe 'FastPrepare.Cli.ps1 dans un processus non interactif' -Skip:(-not $scr
         $document.schemaVersion | Should -Be 1
         $document.status | Should -Be 'ok'
         @($document.result.actions | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect,plan,apply,status'
+        @($document.result.actions | Where-Object { $_.available } | ForEach-Object { $_.name }) -join ',' | Should -Be 'help,inspect,plan'
         $document.result.request.example.installSoftware[0] | Should -Be '7-zip'
     }
 
@@ -79,6 +80,28 @@ Describe 'FastPrepare.Cli.ps1 dans un processus non interactif' -Skip:(-not $scr
         $run = Invoke-CliProcess -Script (Join-Path $key 'FastPrepare.Cli.ps1') -Argument @('-Action', 'help')
         $run.ExitCode | Should -Be 0
         ($run.Out | ConvertFrom-Json).status | Should -Be 'ok'
+    }
+
+    It 'plan : JSON invalide ou fichier absent = code 2, JSON d''erreur accentué, aucun relevé (copie de l''outil)' {
+        $copy = Join-Path $TestDrive 'copie plan'
+        New-Item -ItemType Directory -Path $copy -Force | Out-Null
+        foreach ($item in 'FastPrepare.Cli.ps1', 'config.json', 'software.json', 'src') { Copy-Item -LiteralPath (Join-Path $script:Root $item) -Destination $copy -Recurse }
+        $request = Join-Path $copy 'demande invalide.json'
+        [System.IO.File]::WriteAllText($request, '{ "schemaVersion": 1, "installSoftware": [ ')
+        $run = Invoke-CliProcess -Script (Join-Path $copy 'FastPrepare.Cli.ps1') -Argument @('-Action', 'plan', '-RequestFile', $request)
+        $run.ExitCode | Should -Be 2
+        @($run.Out.Trim() -split "`n").Count | Should -Be 1
+        $document = $run.Out | ConvertFrom-Json
+        $document.error.code | Should -Be 'invalidRequest'
+        $document.error.message | Should -Match 'Demande refusée : Demande illisible'
+        $run.Err | Should -Match 'Journal :'
+        $journal = @(Get-ChildItem -LiteralPath (Join-Path $copy 'logs') -Filter 'Journal_*.log')
+        $journal.Count | Should -Be 1
+        Get-Content -LiteralPath $journal[0].FullName -Raw -Encoding UTF8 | Should -Not -Match 'logiciels détectés'
+
+        $missing = Invoke-CliProcess -Script (Join-Path $copy 'FastPrepare.Cli.ps1') -Argument @('-Action', 'plan', '-RequestFile', (Join-Path $copy 'absente.json'), '-Format', 'Text')
+        $missing.ExitCode | Should -Be 2
+        $missing.Out | Should -Match 'ERREUR \(invalidRequest\) : Demande : fichier introuvable'
     }
 
     It 'modules introuvables : code 5, JSON d''erreur minimal, détail sur stderr' {
