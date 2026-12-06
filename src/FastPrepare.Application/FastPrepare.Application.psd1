@@ -9,6 +9,7 @@
         'New-AppContext',
         'Invoke-CliCommand',
         'ConvertTo-CliInspection',
+        'New-CliPlanDocument',
         'Get-BackgroundModulePath',
         'Get-WingetSourceRepair',
         'Get-PreflightCheck',

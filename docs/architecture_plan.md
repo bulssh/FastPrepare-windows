@@ -1204,6 +1204,33 @@ propriétaire du projet. Une branche par lot, chaînées dans l'ordre ci-dessous
   `powershell.exe -NonInteractive` pour `help` et les erreurs, y compris depuis un chemin avec
   espaces et accents. `inspect` dans un vrai processus : vérifié dans la VM.
 
+### Interface en ligne de commande (DEC41) — étape 2 : plan
+
+- Demande v1 (`Core/Public/CliRequest.ps1`) : objet JSON, champs `schemaVersion` (entier 1) et
+  `installSoftware` (identifiants du catalogue), casse exacte ; champ inconnu, type faux, identifiant
+  inconnu ou demandé deux fois, champ écrit deux fois (`Get-JsonDuplicateKey`, car `ConvertFrom-Json`
+  de 5.1 garde la dernière valeur sans rien dire) : demande refusée, code 2, tous les motifs ensemble.
+  Fichier lu en UTF-8 strict, 64 Kio au plus. Sélection construite à partir de `New-Selection` vide.
+- `plan` : contexte dans le mode demandé (`-Simulation`, `-Real`, sinon la règle de la fenêtre),
+  relevé en lecture seule, `New-ExecutionPlan` (même moteur que la fenêtre), vérifications de la page
+  Vérifications en délai borné (source winget reprise du relevé, pas sondée deux fois).
+  **Blocages** (décision du 06/12) : action que la CLI ne sait pas encore exécuter, action
+  indisponible en mode réel, vérification en échec ; une vérification à surveiller avertit.
+  Document : demande normalisée, poste, mode, actions (étape, cible publique, prérequis,
+  intervention, statut CLI), vérifications, blocages, `canApply`, `planId`, validité **4 heures**
+  (décision du 06/12), empreinte SHA-256 sur une représentation déterministe (contrat, mode, poste,
+  demande, `config.json`, entrées du catalogue demandées, actions ; ni dates, ni planId, ni journal,
+  ni résultats réseau). `-OutFile` : JSON UTF-8 sans BOM.
+- Inventaire : sans export au relevé (cas de la CLI), le moteur ajoute l'action « Inventaire N/S +
+  MAC : export dans le dossier des journaux » (DEC10), désormais libellée ainsi plutôt que « échec au
+  démarrage ».
+- Capacités : `export-inventory` et `install-software` passent à `plannable` ; tant que `apply`
+  n'est pas câblé, tout plan est `canApply: false` avec le motif.
+- Tests : demande (validations et normalisation), plan avec relevé simulé et points de mutation
+  piégés (aucune installation, réparation winget ni exécution), empreinte stable et sensible,
+  parité fenêtre et CLI (mêmes logiciels cochés et même demande = mêmes actions, même ordre), vrai
+  processus sur une copie de l'outil (JSON invalide, fichier absent).
+
 ---
 
 ## 10. Recettes d'extension — ajouter une fonctionnalité

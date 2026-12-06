@@ -20,7 +20,7 @@ Describe 'Invoke-CliCommand : help' {
         $capabilities = @($outcome.Envelope.result.capabilities)
         $capabilities.Count | Should -Be @(Get-StepOrder).Count
         @($capabilities | ForEach-Object { $_.step }) -join ',' | Should -Be (@(Get-StepOrder) -join ',')
-        @($capabilities | Where-Object { $_.status -ne 'unsupported' }).Count | Should -Be 0
+        @($capabilities | Where-Object { $_.status -ne 'unsupported' } | ForEach-Object { $_.step }) -join ',' | Should -Be 'export-inventory,install-software'
         Should -Invoke @M Get-MachineSnapshot -Times 0
         Should -Invoke @M Read-AppConfig -Times 0
     }
@@ -41,7 +41,7 @@ Describe 'Invoke-CliCommand : erreurs de ligne de commande' {
 
     It 'action prévue mais pas encore câblée : code 2, notAvailable, aucun relevé' {
         Mock @M Get-MachineSnapshot { throw 'ne doit pas être relevé' }
-        $outcome = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'plan' -Parameter @{ RequestFile = 'demande.json' }
+        $outcome = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'apply' -Parameter @{ PlanFile = 'plan.json' }
         $outcome.ExitCode | Should -Be 2
         $outcome.Envelope.error.code | Should -Be 'notAvailable'
         Should -Invoke @M Get-MachineSnapshot -Times 0
@@ -166,5 +166,162 @@ Describe 'Relevé : état de chaque partie (Invoke-SnapshotPart)' {
             $parts[1].Available | Should -BeFalse
             (@(Receive-RunLogEntry -Log $Log) | Where-Object { $_.Level -eq 'ERREUR' }).Line | Should -Match 'partie illisible'
         }
+    }
+}
+
+Describe 'Invoke-CliCommand : plan' {
+    BeforeEach {
+        $script:TestContextValue = New-TestContext -Folder $TestDrive
+        $script:TestContextValue.SoftwareCatalog = @((Read-SoftwareCatalog -Path (Join-Path (Get-RepoRoot) 'tests\Fixtures\software.cli.json')).Entries)
+        Mock @M Read-AppConfig { [pscustomobject]@{ Config = (Get-TestConfig); Warnings = @() } }
+        Mock @M New-AppContext { $script:TestContextValue }
+        # Relevé de la CLI : aucun export d'inventaire au relevé.
+        Mock @M Get-MachineSnapshot { $snapshot = New-TestSnapshot; $snapshot.InventoryExport = $null; $snapshot }
+        Mock @M Invoke-PreflightCheck { [pscustomobject]@{ Key = $Check.Key; Status = 'Ok'; Lines = @([pscustomobject]@{ Level = 'OK'; Text = 'ok' }) } }
+        # Points de mutation : aucun ne doit être atteint par plan.
+        foreach ($name in 'Install-WingetPackage', 'Assert-WingetAvailable', 'Invoke-ExternalProcess', 'Save-RemoteFile', 'Test-WingetSource', 'Invoke-ExecutionPlan', 'Start-ExecutionPlan', 'Export-MachineInventory') {
+            Mock @M $name { throw 'mutation interdite pendant plan' }
+        }
+        $script:RequestPath = Join-Path $TestDrive 'demande.json'
+        Set-Content -LiteralPath $script:RequestPath -Encoding UTF8 -Value '{ "schemaVersion": 1, "installSoftware": ["7-zip", "mozilla-firefox"] }'
+        $script:Plan = { param([hashtable]$Extra = @{}) $p = @{ RequestFile = $script:RequestPath }; foreach ($k in $Extra.Keys) { $p[$k] = $Extra[$k] }; Invoke-CliCommand -Root (Get-RepoRoot) -Action 'plan' -Parameter $p }
+    }
+
+    It 'critère de l''étape 2 : 7-Zip et Firefox = deux installations, plus l''inventaire justifié par le moteur ; rien d''exécuté' {
+        $outcome = & $script:Plan
+        $outcome.ExitCode | Should -Be 0
+        $plan = $outcome.Envelope.result
+        $outcome.Envelope.planId | Should -Be $plan.planId
+        @($plan.actions | ForEach-Object { $_.stepId }) -join ',' | Should -Be 'export-inventory,install-software,install-software'
+        @($plan.actions | Where-Object { $_.stepId -eq 'install-software' } | ForEach-Object { $_.softwareId }) -join ',' | Should -Be '7-zip,mozilla-firefox'
+        @($plan.actions)[1].target | Should -Be '7-Zip (winget)'
+        @(@($plan.actions)[1].prerequisites) -join ',' | Should -Be 'internet,winget'
+        @($plan.actions | ForEach-Object { $_.index }) -join ',' | Should -Be '1,2,3'
+        @($plan.actions | Where-Object { $_.requiresIntervention }).Count | Should -Be 0
+        foreach ($name in 'Install-WingetPackage', 'Assert-WingetAvailable', 'Invoke-ExternalProcess', 'Save-RemoteFile', 'Test-WingetSource', 'Invoke-ExecutionPlan', 'Export-MachineInventory') {
+            Should -Invoke @M $name -Times 0
+        }
+    }
+
+    It 'capacité indisponible signalée : canApply faux tant que l''exécution par la CLI n''est pas câblée' {
+        $plan = (& $script:Plan).Envelope.result
+        $plan.canApply | Should -BeFalse
+        @($plan.actions | ForEach-Object { $_.cliStatus } | Sort-Object -Unique) -join ',' | Should -Be 'plannable'
+        (@($plan.blockers) -join ' | ') | Should -Match 'install-software .*pas encore disponible.*2 action'
+        (@($plan.blockers) -join ' | ') | Should -Match 'export-inventory'
+    }
+
+    It 'document : poste, mode, demande normalisée, validité de 4 heures, empreinte' {
+        $plan = (& $script:Plan).Envelope.result
+        $plan.kind | Should -Be 'FastPrepare.CliPlan'
+        $plan.target.serialNumber | Should -Be 'SN0000TEST'
+        $plan.mode | Should -Be 'Simulation'
+        @($plan.request.installSoftware) -join ',' | Should -Be '7-zip,mozilla-firefox'
+        ([datetime]::Parse($plan.expiresAt).ToUniversalTime() - [datetime]::Parse($plan.createdAt).ToUniversalTime()).TotalHours | Should -Be 4
+        $plan.fingerprint | Should -Match '^[0-9a-f]{64}$'
+    }
+
+    It 'empreinte : identique pour la même demande (planId différent), change avec la demande, le mode ou le poste' {
+        $first = (& $script:Plan).Envelope.result
+        $second = (& $script:Plan).Envelope.result
+        $second.planId | Should -Not -Be $first.planId
+        $second.fingerprint | Should -Be $first.fingerprint
+        Set-Content -LiteralPath $script:RequestPath -Encoding UTF8 -Value '{ "schemaVersion": 1, "installSoftware": ["7-zip"] }'
+        (& $script:Plan).Envelope.result.fingerprint | Should -Not -Be $first.fingerprint
+        Set-Content -LiteralPath $script:RequestPath -Encoding UTF8 -Value '{ "schemaVersion": 1, "installSoftware": ["7-zip", "mozilla-firefox"] }'
+        $script:TestContextValue.Mode = 'Real'
+        (& $script:Plan).Envelope.result.fingerprint | Should -Not -Be $first.fingerprint
+        $script:TestContextValue.Mode = 'Simulation'
+        Mock @M Get-MachineSnapshot { $snapshot = New-TestSnapshot; $snapshot.InventoryExport = $null; $snapshot.Identity.Serial = 'AUTRE-POSTE'; $snapshot }
+        (& $script:Plan).Envelope.result.fingerprint | Should -Not -Be $first.fingerprint
+    }
+
+    It '-OutFile : plan écrit en UTF-8 sans BOM, relisible, même empreinte ; chemin rendu dans la réponse' {
+        $out = Join-Path $TestDrive 'plan.json'
+        $outcome = & $script:Plan @{ OutFile = $out }
+        $outcome.ExitCode | Should -Be 0
+        $outcome.Envelope.result.planFile | Should -Be $out
+        $bytes = [System.IO.File]::ReadAllBytes($out)
+        $bytes[0] | Should -Be ([byte][char]'{')
+        $written = [System.IO.File]::ReadAllText($out) | ConvertFrom-Json
+        $written.fingerprint | Should -Be $outcome.Envelope.result.fingerprint
+        $written.planId | Should -Be $outcome.Envelope.planId
+        $written.planFile | Should -BeNullOrEmpty
+    }
+
+    It 'vérification en échec : blocage ; vérification à surveiller : avertissement' {
+        Mock @M Invoke-PreflightCheck {
+            if ($Check.Id -eq 'internet') { [pscustomobject]@{ Key = 'internet'; Status = 'Error'; Lines = @([pscustomobject]@{ Level = 'ERREUR'; Text = 'Pas de réponse du site de test' }) } }
+            else { [pscustomobject]@{ Key = $Check.Key; Status = 'Warning'; Lines = @([pscustomobject]@{ Level = 'ATTN'; Text = '9,0 Go libres' }) } }
+        }
+        $outcome = & $script:Plan
+        $outcome.ExitCode | Should -Be 0
+        (@($outcome.Envelope.result.blockers) -join ' | ') | Should -Match 'Connexion internet.*en échec : Pas de réponse'
+        (@($outcome.Envelope.warnings) -join ' | ') | Should -Match 'Espace disque.*9,0 Go'
+        @($outcome.Envelope.result.checks | ForEach-Object { $_.id }) | Should -Contain 'winget'
+    }
+
+    It 'source winget : état repris du relevé, jamais sondée une seconde fois' {
+        Mock @M Get-MachineSnapshot { $snapshot = New-TestSnapshot; $snapshot.InventoryExport = $null; $snapshot.WingetSourceReady = $false; $snapshot }
+        $outcome = & $script:Plan
+        ($outcome.Envelope.result.checks | Where-Object { $_.id -eq 'winget' }).status | Should -Be 'warning'
+        Should -Invoke @M Test-WingetSource -Times 0
+        Should -Invoke @M Invoke-PreflightCheck -Times 0 -ParameterFilter { $Check.Id -eq 'winget' }
+    }
+
+    It '-Simulation et -Real : mode transmis au contexte' {
+        & $script:Plan @{ Real = $true } | Out-Null
+        Should -Invoke @M New-AppContext -Times 1 -ParameterFilter { $RequestedMode -eq 'Real' }
+        & $script:Plan @{ Simulation = $true } | Out-Null
+        Should -Invoke @M New-AppContext -Times 1 -ParameterFilter { $RequestedMode -eq 'Simulation' }
+    }
+
+    It 'logiciel par lien direct : cible publique, aucune URL dans la réponse ni dans le fichier' {
+        Set-Content -LiteralPath $script:RequestPath -Encoding UTF8 -Value '{ "schemaVersion": 1, "installSoftware": ["outil-exemple"] }'
+        $out = Join-Path $TestDrive 'plan-lien.json'
+        $outcome = & $script:Plan @{ OutFile = $out }
+        (@($outcome.Envelope.result.actions) | Where-Object { $_.stepId -eq 'install-software' }).target | Should -Be 'Outil d''exemple (téléchargement direct)'
+        ConvertTo-Json -InputObject $outcome.Envelope -Depth 12 | Should -Not -Match 'exemple\.test|https?://'
+        [System.IO.File]::ReadAllText($out) | Should -Not -Match 'exemple\.test|https?://'
+    }
+
+    It 'demande invalide : code 2, motifs détaillés, aucun relevé du poste' {
+        Set-Content -LiteralPath $script:RequestPath -Encoding UTF8 -Value '{ "schemaVersion": 1, "installSoftware": ["7-zip", "inconnu"], "script": "x" }'
+        $outcome = & $script:Plan
+        $outcome.ExitCode | Should -Be 2
+        $outcome.Envelope.error.code | Should -Be 'invalidRequest'
+        $outcome.Envelope.error.message | Should -Match "'inconnu' absent du catalogue"
+        $outcome.Envelope.error.message | Should -Match "Champ inconnu : 'script'"
+        Should -Invoke @M Get-MachineSnapshot -Times 0
+        Get-Content -LiteralPath $script:TestContextValue.Log.FilePath -Raw -Encoding UTF8 | Should -Match 'CLI : demande refusée'
+    }
+
+    It 'fichier de demande absent, trop gros ou non UTF-8 : code 2 avant tout contexte' {
+        $missing = Invoke-CliCommand -Root (Get-RepoRoot) -Action 'plan' -Parameter @{ RequestFile = (Join-Path $TestDrive 'absent.json') }
+        $missing.ExitCode | Should -Be 2
+        $missing.Envelope.error.message | Should -Match 'introuvable'
+        $big = Join-Path $TestDrive 'gros.json'
+        [System.IO.File]::WriteAllText($big, ('{ "schemaVersion": 1, "x": "' + ('a' * 70000) + '" }'))
+        (Invoke-CliCommand -Root (Get-RepoRoot) -Action 'plan' -Parameter @{ RequestFile = $big }).Envelope.error.message | Should -Match 'trop volumineux'
+        $latin = Join-Path $TestDrive 'latin1.json'
+        [System.IO.File]::WriteAllBytes($latin, [byte[]](0x7B, 0x22, 0xE9, 0x22, 0x7D))
+        (Invoke-CliCommand -Root (Get-RepoRoot) -Action 'plan' -Parameter @{ RequestFile = $latin }).Envelope.error.message | Should -Match 'UTF-8 attendu'
+        Should -Invoke @M New-AppContext -Times 0
+    }
+
+    It '-OutFile dans un dossier absent : code 2, aucun relevé' {
+        $outcome = & $script:Plan @{ OutFile = (Join-Path $TestDrive 'absent\plan.json') }
+        $outcome.ExitCode | Should -Be 2
+        $outcome.Envelope.error.message | Should -Match 'dossier introuvable'
+        Should -Invoke @M Get-MachineSnapshot -Times 0
+    }
+
+    It 'format Text : actions, blocages et empreinte lisibles' {
+        $outcome = & $script:Plan @{}
+        $text = Format-CliText -Envelope $outcome.Envelope
+        $text | Should -Match 'Actions \(3\)'
+        $text | Should -Match '7-Zip \(winget\)'
+        $text | Should -Match 'Applicable : non'
+        $text | Should -Match 'empreinte [0-9a-f]{64}'
     }
 }
